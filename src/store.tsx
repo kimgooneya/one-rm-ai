@@ -1,0 +1,210 @@
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { BUILTIN_EXERCISES } from './data/exercises';
+import { newId } from './lib/format';
+import * as storage from './lib/storage';
+import type {
+  BackupFile,
+  Exercise,
+  ExerciseEntry,
+  MuscleGroup,
+  PostCheck,
+  PreCheck,
+  Session,
+  SetEntry,
+  Settings,
+} from './types';
+
+interface Store {
+  ready: boolean;
+  settings: Settings;
+  setSettings: (s: Settings) => void;
+  exercises: Exercise[];
+  exerciseById: (id: string) => Exercise | undefined;
+  exerciseName: (id: string) => string;
+  addCustomExercise: (name: string, muscle: MuscleGroup) => Exercise;
+  /** 최신순 */
+  sessions: Session[];
+  active: Session | null;
+  startSession: (pre: PreCheck) => void;
+  updateActive: (fn: (s: Session) => Session) => void;
+  finishSession: (post: PostCheck) => string | null;
+  discardActive: () => void;
+  deleteSession: (id: string) => void;
+  buildBackup: () => BackupFile;
+  restoreBackup: (data: BackupFile) => Promise<void>;
+}
+
+const Ctx = createContext<Store | null>(null);
+
+export function useStore(): Store {
+  const s = useContext(Ctx);
+  if (!s) throw new Error('StoreProvider가 없습니다');
+  return s;
+}
+
+export function newSet(prev?: SetEntry): SetEntry {
+  return {
+    id: newId(),
+    type: prev?.type ?? 'work',
+    weight: prev?.weight ?? null,
+    reps: prev?.reps ?? null,
+    rpe: null,
+    done: false,
+    completedAt: null,
+    restSec: null,
+    tempo: prev?.tempo ?? '',
+    failed: false,
+    pain: '',
+    note: '',
+  };
+}
+
+export function newEntry(exerciseId: string, template?: ExerciseEntry): ExerciseEntry {
+  return {
+    id: newId(),
+    exerciseId,
+    variation: template?.variation ?? '',
+    equipment: template?.equipment ?? { belt: false, sleeves: false, straps: false, wraps: false },
+    note: '',
+    sets: [newSet()],
+  };
+}
+
+const byNewest = (a: Session, b: Session) => b.startedAt - a.startedAt;
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [settings, setSettingsState] = useState<Settings>(storage.DEFAULT_SETTINGS);
+  const [custom, setCustom] = useState<Exercise[]>([]);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [active, setActive] = useState<Session | null>(null);
+  const activeRef = useRef<Session | null>(null);
+  const sessionsRef = useRef<Session[]>([]);
+  activeRef.current = active;
+  sessionsRef.current = sessions;
+
+  useEffect(() => {
+    storage
+      .loadAll()
+      .then((d) => {
+        setSettingsState(d.settings);
+        setCustom(d.customExercises);
+        setSessions(d.sessions.sort(byNewest));
+        setActive(d.active);
+      })
+      .catch((e) => console.error('기록을 불러오지 못했습니다', e))
+      .finally(() => setReady(true));
+  }, []);
+
+  const persist = (p: Promise<unknown>) => p.catch((e) => console.error('저장 실패', e));
+
+  const setSettings = useCallback((s: Settings) => {
+    setSettingsState(s);
+    persist(storage.saveSettings(s));
+  }, []);
+
+  const exercises = useMemo(() => [...BUILTIN_EXERCISES, ...custom], [custom]);
+  const exerciseMap = useMemo(() => new Map(exercises.map((x) => [x.id, x])), [exercises]);
+  const exerciseById = useCallback((id: string) => exerciseMap.get(id), [exerciseMap]);
+  const exerciseName = useCallback((id: string) => exerciseMap.get(id)?.name ?? '삭제된 운동', [exerciseMap]);
+
+  const addCustomExercise = useCallback(
+    (name: string, muscle: MuscleGroup) => {
+      const ex: Exercise = { id: `custom-${newId()}`, name: name.trim(), muscle, custom: true };
+      const next = [...custom, ex];
+      setCustom(next);
+      persist(storage.saveCustomExercises(next));
+      return ex;
+    },
+    [custom],
+  );
+
+  const writeActive = useCallback((s: Session | null) => {
+    activeRef.current = s;
+    setActive(s);
+    persist(storage.saveActive(s));
+  }, []);
+
+  const startSession = useCallback(
+    (pre: PreCheck) => {
+      writeActive({ id: newId(), startedAt: Date.now(), endedAt: null, pre, post: null, exercises: [] });
+    },
+    [writeActive],
+  );
+
+  const updateActive = useCallback(
+    (fn: (s: Session) => Session) => {
+      if (activeRef.current) writeActive(fn(activeRef.current));
+    },
+    [writeActive],
+  );
+
+  const finishSession = useCallback(
+    (post: PostCheck) => {
+      const cur = activeRef.current;
+      if (!cur) return null;
+      // 완료 표시하지 않은 세트와 빈 운동은 저장하지 않는다
+      const exercises = cur.exercises
+        .map((x) => ({ ...x, sets: x.sets.filter((s) => s.done) }))
+        .filter((x) => x.sets.length > 0);
+      const done: Session = { ...cur, exercises, endedAt: Date.now(), post };
+      const next = [done, ...sessionsRef.current].sort(byNewest);
+      sessionsRef.current = next;
+      setSessions(next);
+      persist(storage.saveSession(done, next.map((s) => s.id)).then(() => storage.saveActive(null)));
+      activeRef.current = null;
+      setActive(null);
+      return done.id;
+    },
+    [],
+  );
+
+  const discardActive = useCallback(() => writeActive(null), [writeActive]);
+
+  const deleteSession = useCallback((id: string) => {
+    const next = sessionsRef.current.filter((s) => s.id !== id);
+    sessionsRef.current = next;
+    setSessions(next);
+    persist(storage.removeSession(id, next.map((s) => s.id)));
+  }, []);
+
+  const buildBackup = useCallback(
+    (): BackupFile => ({
+      app: 'one-rm-ai',
+      version: 1,
+      exportedAt: Date.now(),
+      settings,
+      customExercises: custom,
+      sessions: sessionsRef.current,
+    }),
+    [settings, custom],
+  );
+
+  const restoreBackup = useCallback(async (data: BackupFile) => {
+    await storage.replaceAll(data, sessionsRef.current.map((s) => s.id));
+    setSettingsState(data.settings);
+    setCustom(data.customExercises);
+    setSessions([...data.sessions].sort(byNewest));
+  }, []);
+
+  const value: Store = {
+    ready,
+    settings,
+    setSettings,
+    exercises,
+    exerciseById,
+    exerciseName,
+    addCustomExercise,
+    sessions,
+    active,
+    startSession,
+    updateActive,
+    finishSession,
+    discardActive,
+    deleteSession,
+    buildBackup,
+    restoreBackup,
+  };
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
