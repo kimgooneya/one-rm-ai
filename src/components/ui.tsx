@@ -1,3 +1,5 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
+import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
@@ -13,7 +15,7 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
-import { c } from '../theme';
+import { c, f, r } from '../theme';
 
 export function confirm(title: string, message: string, okLabel: string, onOk: () => void) {
   if (Platform.OS === 'web') {
@@ -31,6 +33,22 @@ export function notify(title: string, message: string) {
   else Alert.alert(title, message);
 }
 
+export type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+export function Icon(props: { name: IconName; size?: number; color?: string }) {
+  return <Ionicons name={props.name} size={props.size ?? 20} color={props.color ?? c.text} />;
+}
+
+/** 짧은 진동. 웹에서는 아무 일도 하지 않는다 */
+export function haptic(kind: 'tap' | 'success') {
+  if (Platform.OS === 'web') return;
+  const p =
+    kind === 'success'
+      ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+      : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  p.catch(() => {});
+}
+
 export function useNow(intervalMs = 1000): number {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -40,7 +58,15 @@ export function useNow(intervalMs = 1000): number {
   return now;
 }
 
-type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger';
+/**
+ * 숫자 전용 글꼴로 쓰는 글자. 한글과 섞을 때는 한글 Text 안에 Num을 넣는다.
+ * 글꼴 파일이 굵기를 정하므로 fontWeight를 주지 않는다.
+ */
+export function Num(props: { children: React.ReactNode; style?: StyleProp<TextStyle>; bold?: boolean }) {
+  return <Text style={[s.num, props.bold && { fontFamily: f.numBold }, props.style]}>{props.children}</Text>;
+}
+
+type ButtonKind = 'primary' | 'secondary' | 'ghost' | 'danger' | 'ink';
 
 export function Button(props: {
   label: string;
@@ -48,9 +74,12 @@ export function Button(props: {
   kind?: ButtonKind;
   disabled?: boolean;
   small?: boolean;
+  large?: boolean;
+  icon?: IconName;
   style?: StyleProp<ViewStyle>;
 }) {
   const kind = props.kind ?? 'primary';
+  const color = kind === 'primary' ? c.ink : kind === 'danger' ? c.heat : c.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -60,21 +89,17 @@ export function Button(props: {
       style={({ pressed }) => [
         s.btn,
         props.small && s.btnSmall,
-        kind === 'primary' && { backgroundColor: c.accent },
-        kind === 'secondary' && { backgroundColor: c.cardAlt, borderWidth: 1, borderColor: c.border },
-        kind === 'danger' && { backgroundColor: 'transparent', borderWidth: 1, borderColor: c.danger },
+        props.large && s.btnLarge,
+        kind === 'primary' && { backgroundColor: c.text },
+        kind === 'ink' && { backgroundColor: c.ink },
+        kind === 'secondary' && { backgroundColor: c.cardAlt },
+        kind === 'danger' && { borderWidth: 1, borderColor: c.border },
         (pressed || props.disabled) && { opacity: 0.5 },
         props.style,
       ]}
     >
-      <Text
-        style={[
-          s.btnText,
-          props.small && { fontSize: 14 },
-          kind === 'ghost' && { color: c.accent },
-          kind === 'danger' && { color: c.danger },
-        ]}
-      >
+      {props.icon && <Icon name={props.icon} size={props.small ? 16 : props.large ? 22 : 18} color={color} />}
+      <Text style={[s.btnText, { color }, props.small && { fontSize: 14 }, props.large && { fontSize: 18 }]}>
         {props.label}
       </Text>
     </Pressable>
@@ -93,6 +118,17 @@ export function Label(props: { children: React.ReactNode; style?: StyleProp<Text
   return <Text style={[s.label, props.style]}>{props.children}</Text>;
 }
 
+/** 구역 이름과 그 옆으로 이어지는 괘선 */
+export function SectionTitle(props: { children: React.ReactNode; right?: string; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View style={[s.sectionRow, props.style]}>
+      <Text style={s.section}>{props.children}</Text>
+      <View style={s.sectionRule} />
+      {!!props.right && <Text style={s.hint}>{props.right}</Text>}
+    </View>
+  );
+}
+
 export function Chip(props: { label: string; active?: boolean; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
   return (
     <Pressable
@@ -100,9 +136,9 @@ export function Chip(props: { label: string; active?: boolean; onPress?: () => v
       accessibilityLabel={props.label}
       accessibilityState={{ selected: !!props.active }}
       onPress={props.onPress}
-      style={[s.chip, props.active && s.chipActive, props.style]}
+      style={[s.chip, props.active && s.selected, props.style]}
     >
-      <Text style={[s.chipText, props.active && { color: c.text }]}>{props.label}</Text>
+      <Text style={[s.chipText, props.active && { color: c.ink }]}>{props.label}</Text>
     </Pressable>
   );
 }
@@ -113,21 +149,92 @@ export function Scale(props: {
   value: number | null;
   onChange: (v: number | null) => void;
   label: string;
+  /** 한 줄에 놓을 버튼 수. 줄을 꽉 채워 같은 너비로 나눈다 */
+  columns?: number;
+  /** 양 끝 값의 뜻 */
+  ends?: [string, string];
+}) {
+  const columns = props.columns ?? props.values.length;
+  return (
+    <View>
+      <View style={s.scaleRow}>
+        {props.values.map((v) => (
+          <View key={v} style={{ width: `${100 / columns}%`, padding: 3 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${props.label} ${v}`}
+              accessibilityState={{ selected: props.value === v }}
+              onPress={() => props.onChange(props.value === v ? null : v)}
+              style={[s.scaleBtn, props.value === v && s.selected]}
+            >
+              <Num style={[s.scaleText, props.value === v && { color: c.ink }]}>{v}</Num>
+            </Pressable>
+          </View>
+        ))}
+      </View>
+      {props.ends && (
+        <View style={[s.row, { justifyContent: 'space-between', marginTop: 4 }]}>
+          <Text style={s.hint}>{props.ends[0]}</Text>
+          <Text style={s.hint}>{props.ends[1]}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** 큰 숫자, 작은 단위, 그 아래 이름 */
+export function Stat(props: {
+  value: string;
+  unit?: string;
+  label: string;
+  color?: string;
+  style?: StyleProp<ViewStyle>;
 }) {
   return (
-    <View style={s.scaleRow}>
-      {props.values.map((v) => (
-        <Pressable
-          key={v}
-          accessibilityRole="button"
-          accessibilityLabel={`${props.label} ${v}`}
-          accessibilityState={{ selected: props.value === v }}
-          onPress={() => props.onChange(props.value === v ? null : v)}
-          style={[s.scaleBtn, props.value === v && s.chipActive]}
-        >
-          <Text style={[s.scaleText, props.value === v && { color: c.text }]}>{v}</Text>
-        </Pressable>
-      ))}
+    <View style={[{ flex: 1, minWidth: 0 }, props.style]}>
+      <Text numberOfLines={1}>
+        <Num bold style={[s.statValue, props.color ? { color: props.color } : null]}>
+          {props.value}
+        </Num>
+        {!!props.unit && <Text style={s.statUnit}> {props.unit}</Text>}
+      </Text>
+      <Text style={s.hint}>{props.label}</Text>
+    </View>
+  );
+}
+
+/** 아이콘만 있는 버튼 */
+export function IconButton(props: {
+  name: IconName;
+  label: string;
+  onPress: () => void;
+  color?: string;
+  size?: number;
+  style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      onPress={props.onPress}
+      hitSlop={6}
+      style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }, props.style]}
+    >
+      <Icon name={props.name} size={props.size ?? 22} color={props.color ?? c.sub} />
+    </Pressable>
+  );
+}
+
+/** −/+ 버튼으로 값을 바꾸는 칸. caption은 숫자 앞에 붙는 한글 이름 */
+export function Stepper(props: { label: string; caption?: string; value: string; onMinus: () => void; onPlus: () => void }) {
+  return (
+    <View style={[s.row, { gap: 4 }]}>
+      <IconButton name="remove" label={`${props.label} 줄이기`} onPress={props.onMinus} style={s.stepBtn} color={c.text} size={18} />
+      <Text style={s.stepText}>
+        {props.caption ? `${props.caption} ` : ''}
+        <Num style={{ fontSize: 22 }}>{props.value}</Num>
+      </Text>
+      <IconButton name="add" label={`${props.label} 늘리기`} onPress={props.onPlus} style={s.stepBtn} color={c.text} size={18} />
     </View>
   );
 }
@@ -164,9 +271,9 @@ export function NumInput(props: {
       }}
       keyboardType={props.integer ? 'number-pad' : 'decimal-pad'}
       placeholder={props.placeholder}
-      placeholderTextColor={c.sub}
+      placeholderTextColor={c.faint}
       selectTextOnFocus
-      style={[s.input, props.style]}
+      style={[s.input, s.numInput, props.style]}
     />
   );
 }
@@ -185,9 +292,9 @@ export function TextField(props: {
       value={props.value}
       onChangeText={props.onChange}
       placeholder={props.placeholder}
-      placeholderTextColor={c.sub}
+      placeholderTextColor={c.faint}
       multiline={props.multiline}
-      style={[s.input, { textAlign: 'left' }, props.multiline && { minHeight: 72, textAlignVertical: 'top' }, props.style]}
+      style={[s.input, props.multiline && { minHeight: 72, textAlignVertical: 'top' }, props.style]}
     />
   );
 }
@@ -199,7 +306,9 @@ export function Sheet(props: { visible: boolean; onClose: () => void; title: str
       <Pressable style={s.backdrop} onPress={props.onClose} accessibilityLabel="닫기" />
       <View style={s.sheet}>
         <View style={s.sheetHead}>
-          <Text style={s.sheetTitle}>{props.title}</Text>
+          <Text style={[s.sheetTitle, { flex: 1 }]} numberOfLines={1}>
+            {props.title}
+          </Text>
           <Button label="닫기" kind="ghost" small onPress={props.onClose} />
         </View>
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
@@ -211,61 +320,67 @@ export function Sheet(props: { visible: boolean; onClose: () => void; title: str
 }
 
 export const s = StyleSheet.create({
-  btn: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  btnSmall: { minHeight: 36, borderRadius: 10, paddingHorizontal: 12 },
-  btnText: { color: c.text, fontSize: 16, fontWeight: '700' },
-  card: { backgroundColor: c.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: c.border },
-  title: { color: c.text, fontSize: 24, fontWeight: '800' },
-  label: { color: c.sub, fontSize: 13, marginBottom: 6 },
-  chip: {
-    paddingHorizontal: 12,
-    minHeight: 34,
-    justifyContent: 'center',
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.cardAlt,
-  },
-  chipActive: { backgroundColor: c.accentDim, borderColor: c.accent },
-  chipText: { color: c.sub, fontSize: 13, fontWeight: '600' },
-  scaleRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  scaleBtn: {
-    minWidth: 44,
-    height: 44,
-    paddingHorizontal: 6,
-    borderRadius: 10,
+  num: { fontFamily: f.num, color: c.text, fontVariant: ['tabular-nums'] },
+  btn: {
+    minHeight: 48,
+    borderRadius: r.sm,
+    flexDirection: 'row',
+    gap: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: c.border,
+    paddingHorizontal: 16,
+  },
+  btnSmall: { minHeight: 38, paddingHorizontal: 12 },
+  btnLarge: { minHeight: 58 },
+  btnText: { color: c.text, fontSize: 16, fontWeight: '800' },
+  card: { backgroundColor: c.card, borderRadius: r.md, padding: 16 },
+  title: { color: c.text, fontSize: 30, fontWeight: '900', letterSpacing: -0.8 },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 32, marginBottom: 12 },
+  section: { color: c.text, fontSize: 14, fontWeight: '800' },
+  sectionRule: { flex: 1, height: 1, backgroundColor: c.border },
+  label: { color: c.sub, fontSize: 13, fontWeight: '700', marginBottom: 8 },
+  hint: { color: c.sub, fontSize: 12 },
+  statValue: { fontSize: 32, lineHeight: 34 },
+  statUnit: { color: c.sub, fontSize: 13, fontWeight: '700' },
+  iconBtn: { width: 40, height: 40, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
+  stepBtn: { width: 38, height: 38, backgroundColor: c.cardAlt },
+  stepText: { color: c.sub, fontSize: 13, fontWeight: '700', minWidth: 84, textAlign: 'center' },
+  chip: {
+    paddingHorizontal: 14,
+    minHeight: 38,
+    justifyContent: 'center',
+    borderRadius: r.sm,
     backgroundColor: c.cardAlt,
   },
-  scaleText: { color: c.sub, fontSize: 15, fontWeight: '700' },
+  /** 선택된 것은 초크로 칠한다 */
+  selected: { backgroundColor: c.text },
+  chipText: { color: c.sub, fontSize: 14, fontWeight: '700' },
+  scaleRow: { flexDirection: 'row', flexWrap: 'wrap', margin: -3 },
+  scaleBtn: { height: 48, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: c.cardAlt },
+  scaleText: { color: c.sub, fontSize: 22 },
   input: {
-    minHeight: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: c.border,
-    backgroundColor: c.bg,
+    minHeight: 48,
+    borderRadius: r.sm,
+    backgroundColor: c.cardAlt,
     color: c.text,
     fontSize: 16,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 8,
-    textAlign: 'center',
   },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)' },
+  numInput: { fontFamily: f.num, fontSize: 22, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
   sheet: {
-    maxHeight: '80%',
+    maxHeight: '82%',
     backgroundColor: c.card,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: r.sheet,
+    borderTopRightRadius: r.sheet,
     paddingHorizontal: 16,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderColor: c.border,
+    paddingTop: 12,
+    borderTopWidth: 2,
+    borderColor: c.text,
   },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
-  sheetTitle: { color: c.text, fontSize: 18, fontWeight: '800' },
+  sheetTitle: { color: c.text, fontSize: 18, fontWeight: '900' },
   row: { flexDirection: 'row', alignItems: 'center' },
   text: { color: c.text, fontSize: 15 },
   sub: { color: c.sub, fontSize: 13 },

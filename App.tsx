@@ -1,3 +1,6 @@
+import { BarlowCondensed_600SemiBold } from '@expo-google-fonts/barlow-condensed/600SemiBold';
+import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700Bold';
+import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -10,6 +13,8 @@ import { SessionScreen } from './src/screens/SessionScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { StatsScreen } from './src/screens/StatsScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
+import { Icon, IconName, Num, useNow } from './src/components/ui';
+import { fmtDuration } from './src/lib/format';
 import { StoreProvider, useStore } from './src/store';
 import { c } from './src/theme';
 
@@ -21,15 +26,32 @@ type Route =
   | { name: 'finish' }
   | { name: 'session'; id: string };
 
-const TABS: [Tab, string][] = [
-  ['home', '홈'],
-  ['history', '기록'],
-  ['stats', '통계'],
-  ['settings', '설정'],
+const TABS: [Tab, string, IconName][] = [
+  ['home', '홈', 'home'],
+  ['history', '기록', 'calendar'],
+  ['stats', '통계', 'stats-chart'],
+  ['settings', '설정', 'settings-sharp'],
 ];
+
+/** 다른 탭을 보는 동안에도 진행 중인 운동으로 바로 돌아갈 수 있게 하는 막대 */
+function ActiveBar({ startedAt, onPress }: { startedAt: number; onPress: () => void }) {
+  const now = useNow(1000);
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="진행 중인 운동으로 돌아가기" onPress={onPress} style={st.activeBar}>
+      <Text style={st.activeText}>진행 중인 운동</Text>
+      <Num bold style={{ color: c.ink, fontSize: 24, flex: 1 }}>
+        {fmtDuration((now - startedAt) / 1000)}
+      </Num>
+      <Text style={st.activeText}>이어서 기록</Text>
+      <Icon name="chevron-forward" size={16} color={c.ink} />
+    </Pressable>
+  );
+}
 
 function Root() {
   const { ready, active } = useStore();
+  // 숫자 전용 글꼴. 불러오지 못해도 시스템 글꼴로 계속 쓸 수 있게 오류는 막지 않는다
+  const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
   const [tab, setTab] = useState<Tab>('home');
   const [route, setRoute] = useState<Route>({ name: 'tabs' });
   const toTabs = () => setRoute({ name: 'tabs' });
@@ -46,10 +68,10 @@ function Root() {
     return () => sub.remove();
   }, [route.name, tab]);
 
-  if (!ready) {
+  if (!ready || (!fontsLoaded && !fontError)) {
     return (
       <View style={[st.fill, { alignItems: 'center', justifyContent: 'center' }]}>
-        <ActivityIndicator color={c.accent} />
+        <ActivityIndicator color={c.text} />
       </View>
     );
   }
@@ -81,8 +103,9 @@ function Root() {
           {tab === 'stats' && <StatsScreen />}
           {tab === 'settings' && <SettingsScreen />}
         </View>
+        {active && tab !== 'home' && <ActiveBar startedAt={active.startedAt} onPress={() => setRoute({ name: 'workout' })} />}
         <View style={st.tabBar}>
-          {TABS.map(([key, label]) => (
+          {TABS.map(([key, label, icon]) => (
             <Pressable
               key={key}
               accessibilityRole="tab"
@@ -92,9 +115,10 @@ function Root() {
                 setTab(key);
                 toTabs();
               }}
-              style={st.tabBtn}
+              style={[st.tabBtn, tab === key && { borderColor: c.text }]}
             >
-              <Text style={[st.tabText, tab === key && { color: c.accent }]}>{label}</Text>
+              <Icon name={icon} size={22} color={tab === key ? c.text : c.faint} />
+              <Text style={[st.tabText, tab === key && { color: c.text }]}>{label}</Text>
             </Pressable>
           ))}
         </View>
@@ -124,7 +148,26 @@ export default function App() {
 
 const st = StyleSheet.create({
   fill: { flex: 1 },
-  tabBar: { flexDirection: 'row', borderTopWidth: 1, borderColor: c.border, backgroundColor: c.card },
-  tabBtn: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center' },
-  tabText: { color: c.sub, fontSize: 14, fontWeight: '700' },
+  tabBar: { flexDirection: 'row', borderTopWidth: 1, borderColor: c.border, backgroundColor: c.bg },
+  // 선택한 탭은 위쪽 초크 줄로 표시한다
+  tabBtn: {
+    flex: 1,
+    minHeight: 56,
+    gap: 3,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopWidth: 2,
+    borderColor: 'transparent',
+    marginTop: -1,
+  },
+  tabText: { color: c.faint, fontSize: 11, fontWeight: '700' },
+  activeBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 48,
+    paddingHorizontal: 16,
+    backgroundColor: c.text,
+  },
+  activeText: { color: c.ink, fontSize: 14, fontWeight: '800' },
 });
