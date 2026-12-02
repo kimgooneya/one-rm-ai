@@ -1,0 +1,188 @@
+import type { Exercise, ExerciseEntry, MuscleGroup, Session, SetEntry } from '../types';
+
+const MAX_E1RM_REPS = 12;
+export const EFFECTIVE_RPE = 7;
+
+/**
+ * RPE를 반영한 추정 1RM (Epley).
+ * 실패까지 가능한 횟수 = 수행 횟수 + (10 - RPE). RPE가 없으면 10으로 본다.
+ * 12회를 넘는 세트는 추정 오차가 커서 계산하지 않는다.
+ */
+export function e1rm(weight: number | null, reps: number | null, rpe: number | null): number | null {
+  if (weight == null || reps == null || weight <= 0 || reps < 1 || reps > MAX_E1RM_REPS) return null;
+  const effort = rpe == null ? 10 : Math.min(10, Math.max(6, rpe));
+  const repsToFailure = reps + (10 - effort);
+  if (repsToFailure <= 1) return weight;
+  return weight * (1 + repsToFailure / 30);
+}
+
+/** 완료된 본운동 세트(워밍업 제외)인지 */
+export function isWorkSet(s: SetEntry): boolean {
+  return s.done && s.type !== 'warmup' && s.reps != null && s.reps > 0;
+}
+
+export function setE1rm(s: SetEntry): number | null {
+  return isWorkSet(s) ? e1rm(s.weight, s.reps, s.rpe) : null;
+}
+
+export function setVolume(s: SetEntry): number {
+  return isWorkSet(s) && s.weight != null ? s.weight * (s.reps ?? 0) : 0;
+}
+
+export function isEffectiveSet(s: SetEntry): boolean {
+  if (!isWorkSet(s)) return false;
+  return s.failed || s.type === 'amrap' || (s.rpe != null && s.rpe >= EFFECTIVE_RPE);
+}
+
+export function entryVolume(entry: ExerciseEntry): number {
+  return entry.sets.reduce((sum, s) => sum + setVolume(s), 0);
+}
+
+export function sessionVolume(session: Session): number {
+  return session.exercises.reduce((sum, x) => sum + entryVolume(x), 0);
+}
+
+export function sessionSetCount(session: Session): number {
+  return session.exercises.reduce((n, x) => n + x.sets.filter(isWorkSet).length, 0);
+}
+
+/** e1RM이 가장 높은 세트 */
+export function bestSet(entry: ExerciseEntry): { set: SetEntry; e1rm: number } | null {
+  let best: { set: SetEntry; e1rm: number } | null = null;
+  for (const s of entry.sets) {
+    const v = setE1rm(s);
+    if (v != null && (best == null || v > best.e1rm)) best = { set: s, e1rm: v };
+  }
+  return best;
+}
+
+export interface ExerciseHistoryPoint {
+  sessionId: string;
+  date: number;
+  e1rm: number | null;
+  topSet: SetEntry | null;
+  volume: number;
+}
+
+/** 해당 운동의 세션별 기록 (오래된 순) */
+export function exerciseHistory(sessions: Session[], exerciseId: string): ExerciseHistoryPoint[] {
+  const points: ExerciseHistoryPoint[] = [];
+  for (const session of sessions) {
+    const entries = session.exercises.filter((x) => x.exerciseId === exerciseId);
+    if (entries.length === 0) continue;
+    let best: { set: SetEntry; e1rm: number } | null = null;
+    let volume = 0;
+    let anyWork = false;
+    for (const entry of entries) {
+      const b = bestSet(entry);
+      if (b && (best == null || b.e1rm > best.e1rm)) best = b;
+      volume += entryVolume(entry);
+      anyWork = anyWork || entry.sets.some(isWorkSet);
+    }
+    if (!anyWork) continue;
+    points.push({
+      sessionId: session.id,
+      date: session.startedAt,
+      e1rm: best?.e1rm ?? null,
+      topSet: best?.set ?? null,
+      volume,
+    });
+  }
+  return points.sort((a, b) => a.date - b.date);
+}
+
+export function bestE1rm(sessions: Session[], exerciseId: string): number | null {
+  let best: number | null = null;
+  for (const p of exerciseHistory(sessions, exerciseId)) {
+    if (p.e1rm != null && (best == null || p.e1rm > best)) best = p.e1rm;
+  }
+  return best;
+}
+
+export interface RepPR {
+  reps: number;
+  weight: number;
+  date: number;
+}
+
+/** 횟수별 최고 중량 (1~12회) */
+export function repPRs(sessions: Session[], exerciseId: string): RepPR[] {
+  const byReps = new Map<number, RepPR>();
+  for (const session of sessions) {
+    for (const entry of session.exercises) {
+      if (entry.exerciseId !== exerciseId) continue;
+      for (const s of entry.sets) {
+        if (!isWorkSet(s) || s.weight == null || s.weight <= 0 || s.reps == null) continue;
+        if (s.reps > MAX_E1RM_REPS) continue;
+        const cur = byReps.get(s.reps);
+        if (!cur || s.weight > cur.weight) {
+          byReps.set(s.reps, { reps: s.reps, weight: s.weight, date: session.startedAt });
+        }
+      }
+    }
+  }
+  return [...byReps.values()].sort((a, b) => a.reps - b.reps);
+}
+
+/** 이 세션에서 e1RM 최고 기록을 넘긴 운동 */
+export function newE1rmPRs(
+  session: Session,
+  previous: Session[],
+): { exerciseId: string; e1rm: number; previous: number | null }[] {
+  const out: { exerciseId: string; e1rm: number; previous: number | null }[] = [];
+  const ids = [...new Set(session.exercises.map((x) => x.exerciseId))];
+  const others = previous.filter((s) => s.id !== session.id);
+  for (const id of ids) {
+    const now = bestE1rm([session], id);
+    if (now == null) continue;
+    const prev = bestE1rm(others, id);
+    if (prev == null || now > prev) out.push({ exerciseId: id, e1rm: now, previous: prev });
+  }
+  return out;
+}
+
+/** 해당 주 월요일 00:00 (기기 현지 시간) */
+export function weekStart(ts: number): number {
+  const d = new Date(ts);
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  return d.getTime();
+}
+
+export interface MuscleWeekStat {
+  sets: number;
+  effectiveSets: number;
+  volume: number;
+}
+
+/** from 이상 to 미만 기간의 부위별 세트 수와 볼륨 */
+export function muscleStats(
+  sessions: Session[],
+  exerciseById: (id: string) => Exercise | undefined,
+  from: number,
+  to: number,
+): Partial<Record<MuscleGroup, MuscleWeekStat>> {
+  const out: Partial<Record<MuscleGroup, MuscleWeekStat>> = {};
+  for (const session of sessions) {
+    if (session.startedAt < from || session.startedAt >= to) continue;
+    for (const entry of session.exercises) {
+      const muscle = exerciseById(entry.exerciseId)?.muscle ?? 'other';
+      const stat = (out[muscle] ??= { sets: 0, effectiveSets: 0, volume: 0 });
+      for (const s of entry.sets) {
+        if (!isWorkSet(s)) continue;
+        stat.sets += 1;
+        if (isEffectiveSet(s)) stat.effectiveSets += 1;
+        stat.volume += setVolume(s);
+      }
+    }
+  }
+  return out;
+}
+
+/** 최근 3회 세션에서 e1RM이 연속으로 떨어졌는지 */
+export function isE1rmDeclining(history: ExerciseHistoryPoint[]): boolean {
+  const vals = history.map((p) => p.e1rm).filter((v): v is number => v != null);
+  if (vals.length < 3) return false;
+  const [a, b, c] = vals.slice(-3);
+  return a > b && b > c;
+}
