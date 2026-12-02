@@ -3,6 +3,7 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import {
   Alert,
+  KeyboardAvoidingView,
   Modal,
   Platform,
   Pressable,
@@ -303,18 +304,25 @@ export function TextField(props: {
 export function Sheet(props: { visible: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
-      <Pressable style={s.backdrop} onPress={props.onClose} accessibilityLabel="닫기" />
-      <View style={s.sheet}>
-        <View style={s.sheetHead}>
-          <Text style={[s.sheetTitle, { flex: 1 }]} numberOfLines={1}>
-            {props.title}
-          </Text>
-          <Button label="닫기" kind="ghost" small onPress={props.onClose} />
+      {/* Modal은 App.tsx의 KeyboardAvoidingView 바깥에 그려지므로 여기서 따로 키보드를 피한다 */}
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <Pressable style={s.backdrop} onPress={props.onClose} accessibilityLabel="닫기" />
+        <View style={s.sheet}>
+          <View style={s.sheetHead}>
+            <Text style={[s.sheetTitle, { flex: 1 }]} numberOfLines={1}>
+              {props.title}
+            </Text>
+            <Button label="닫기" kind="ghost" small onPress={props.onClose} />
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            contentContainerStyle={{ paddingBottom: 24 }}
+          >
+            {props.children}
+          </ScrollView>
         </View>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 24 }}>
-          {props.children}
-        </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
