@@ -227,9 +227,9 @@ export function IconButton(props: {
       disabled={props.disabled}
       onPress={props.onPress}
       hitSlop={6}
-      style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }, props.style]}
+      style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }, props.disabled && { opacity: 0.25 }, props.style]}
     >
-      <Icon name={props.name} size={props.size ?? 22} color={props.disabled ? c.border : (props.color ?? c.sub)} />
+      <Icon name={props.name} size={props.size ?? 22} color={props.color ?? c.sub} />
     </Pressable>
   );
 }

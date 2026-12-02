@@ -163,6 +163,44 @@ export function weekStart(ts: number): number {
   return d.getTime();
 }
 
+/** 달력의 하루를 가리키는 키. month는 0부터 센다. 예: 2026-12-02 */
+export function ymdKey(year: number, month: number, day: number): string {
+  return `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+/** 그 시각이 속한 날의 키 (기기 현지 시간) */
+export function dayKey(ts: number): string {
+  const d = new Date(ts);
+  return ymdKey(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+/**
+ * 한 달을 월요일부터 시작하는 주 단위로 나눈 날짜. month는 0부터 센다.
+ * 그 달에 속하지 않는 칸은 null이다.
+ */
+export function monthWeeks(year: number, month: number): (number | null)[][] {
+  const lead = (new Date(year, month, 1).getDay() + 6) % 7;
+  const days = new Date(year, month + 1, 0).getDate();
+  const weeks: (number | null)[][] = [];
+  for (let cell = 0; cell < lead + days; cell++) {
+    if (cell % 7 === 0) weeks.push(Array(7).fill(null));
+    if (cell >= lead) weeks[weeks.length - 1][cell % 7] = cell - lead + 1;
+  }
+  return weeks;
+}
+
+/** 운동을 시작한 날짜별로 묶은 기록. 키는 dayKey, 순서는 넘겨받은 순서 그대로다 */
+export function sessionsByDay(sessions: Session[]): Map<string, Session[]> {
+  const out = new Map<string, Session[]>();
+  for (const session of sessions) {
+    const key = dayKey(session.startedAt);
+    const list = out.get(key);
+    if (list) list.push(session);
+    else out.set(key, [session]);
+  }
+  return out;
+}
+
 export interface MuscleWeekStat {
   sets: number;
   effectiveSets: number;

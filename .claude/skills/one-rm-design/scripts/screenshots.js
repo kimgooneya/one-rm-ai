@@ -158,6 +158,19 @@ async function launch() {
     await tap(page, '기록 탭');
     await shot(page, '11-history');
   });
+  await step('기록(날짜 선택)', async () => {
+    // 이번 달에 운동한 날이 없으면(매달 1일) 지난달에서 고른다
+    const days = page.getByLabel(/운동한 날$/);
+    if ((await days.count()) === 0) await tap(page, '이전 달');
+    await days.last().click({ timeout: 5000 });
+    await shot(page, '11b-history-day');
+    await days.last().click({ timeout: 5000 });
+  });
+  await step('기록(지난달)', async () => {
+    // 월초에는 이번 달이 거의 비어 있으므로 운동한 날이 많은 달도 본다
+    if (await page.getByLabel('다음 달', { exact: true }).isDisabled()) await tap(page, '이전 달');
+    await shot(page, '11c-history-prev-month');
+  });
   await step('기록 상세', async () => {
     await page.getByRole('button', { name: /기록 보기/ }).first().click({ timeout: 5000 });
     await shot(page, '12-session', true);
