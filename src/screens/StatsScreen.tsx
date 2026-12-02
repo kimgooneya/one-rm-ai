@@ -2,12 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Chip, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
 import { MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises';
-import { EFFECTIVE_RPE, exerciseHistory, isE1rmDeclining, muscleStats, repPRs, weekStart } from '../lib/calc';
+import { EFFECTIVE_RPE, WEEK_MS, exerciseHistory, isE1rmDeclining, muscleStats, repPRs, weekStart } from '../lib/calc';
 import { fmtInt, fmtNum, fmtShortDate } from '../lib/format';
 import { useStore } from '../store';
 import { c } from '../theme';
 
-const WEEK = 7 * 86400_000;
 const CHART_POINTS = 12;
 const CHART_HEIGHT = 110;
 
@@ -17,8 +16,8 @@ export function StatsScreen() {
   const now = useNow(60000);
   const from = weekStart(now);
 
-  const thisWeek = useMemo(() => muscleStats(sessions, exerciseById, from, from + WEEK), [sessions, exerciseById, from]);
-  const lastWeek = useMemo(() => muscleStats(sessions, exerciseById, from - WEEK, from), [sessions, exerciseById, from]);
+  const thisWeek = useMemo(() => muscleStats(sessions, exerciseById, from, from + WEEK_MS), [sessions, exerciseById, from]);
+  const lastWeek = useMemo(() => muscleStats(sessions, exerciseById, from - WEEK_MS, from), [sessions, exerciseById, from]);
   const muscles = MUSCLE_ORDER.filter((m) => thisWeek[m] || lastWeek[m]);
   const maxSets = Math.max(1, ...muscles.map((m) => Math.max(thisWeek[m]?.effectiveSets ?? 0, lastWeek[m]?.effectiveSets ?? 0)));
 

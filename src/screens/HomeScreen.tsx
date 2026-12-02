@@ -1,20 +1,20 @@
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Icon, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
-import { sessionSetCount, sessionVolume, weekStart } from '../lib/calc';
+import { DAY_MS, sessionSetCount, sessionVolume, weekStart } from '../lib/calc';
+import { sessionExerciseNames } from '../lib/describe';
 import { fmtDate, fmtDuration, fmtInt, fmtMonthDay, fmtWeekday } from '../lib/format';
 import { planLabel } from '../lib/plan';
 import { useStore } from '../store';
 import { c, r } from '../theme';
 import type { Session } from '../types';
 
-const DAY = 86400_000;
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 
 /** 장부 한 줄: 날짜, 한 운동, 시간·세트·볼륨 */
 export function SessionRow({ session, onPress }: { session: Session; onPress: () => void }) {
   const { exerciseName, settings } = useStore();
-  const names = [...new Set(session.exercises.map((x) => exerciseName(x.exerciseId)))];
+  const names = sessionExerciseNames(session, exerciseName);
   const label = planLabel(session.plan);
   return (
     <Pressable
@@ -60,9 +60,9 @@ export function HomeScreen(props: { onStart: () => void; onResume: () => void; o
   const thisWeek = sessions.filter((x) => x.startedAt >= from);
   const weekVolume = thisWeek.reduce((sum, x) => sum + sessionVolume(x), 0);
   const weekSets = thisWeek.reduce((sum, x) => sum + sessionSetCount(x), 0);
-  const todayIdx = Math.floor((now - from) / DAY);
-  const trained = new Set(thisWeek.map((x) => Math.floor((x.startedAt - from) / DAY)));
-  if (active) trained.add(Math.floor((active.startedAt - from) / DAY));
+  const todayIdx = Math.floor((now - from) / DAY_MS);
+  const trained = new Set(thisWeek.map((x) => Math.floor((x.startedAt - from) / DAY_MS)));
+  if (active) trained.add(Math.floor((active.startedAt - from) / DAY_MS));
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>

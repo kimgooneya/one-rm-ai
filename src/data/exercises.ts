@@ -1,4 +1,4 @@
-import type { Exercise, MuscleGroup, SetType } from '../types';
+import type { Equipment, Exercise, MuscleGroup, SetType } from '../types';
 
 export const MUSCLE_LABEL: Record<MuscleGroup, string> = {
   chest: '가슴',
@@ -35,6 +35,28 @@ export const SET_TYPE_SHORT: Record<SetType, string> = {
 };
 
 export const SET_TYPES = Object.keys(SET_TYPE_LABEL) as SetType[];
+
+export const EQUIPMENT: [keyof Equipment, string][] = [
+  ['belt', '벨트'],
+  ['sleeves', '무릎 슬리브'],
+  ['wraps', '손목 랩'],
+  ['straps', '스트랩'],
+];
+
+/** RPE 값과 그때 남은 여유 횟수 */
+export const RPE_OPTIONS: [number, string][] = [
+  [6, '4회 이상 여유'],
+  [6.5, '3~4회 여유'],
+  [7, '3회 여유'],
+  [7.5, '2~3회 여유'],
+  [8, '2회 여유'],
+  [8.5, '1~2회 여유'],
+  [9, '1회 여유'],
+  [9.5, '될 듯 말 듯'],
+  [10, '더 못 함'],
+];
+
+export const RPE_VALUES = RPE_OPTIONS.map(([v]) => v);
 
 const e = (id: string, name: string, muscle: MuscleGroup): Exercise => ({ id, name, muscle });
 

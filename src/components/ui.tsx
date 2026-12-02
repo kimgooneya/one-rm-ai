@@ -205,6 +205,11 @@ export function Stat(props: {
 }
 
 /** 아이콘만 있는 버튼 */
+/** 신기록 표시. 달아오른 색은 여기에만 쓴다 */
+export function PrBadge(props: { label: string; small?: boolean }) {
+  return <Text style={[s.prBadge, props.small && s.prBadgeSmall]}>{props.label}</Text>;
+}
+
 export function IconButton(props: {
   name: IconName;
   label: string;
@@ -389,6 +394,20 @@ export const s = StyleSheet.create({
   },
   sheetHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 },
   sheetTitle: { color: c.text, fontSize: 18, fontWeight: '900' },
+  prBadge: {
+    backgroundColor: c.heat,
+    color: c.ink,
+    fontSize: 12,
+    fontWeight: '900',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  prBadgeSmall: { fontSize: 11, paddingHorizontal: 5, paddingVertical: 1 },
+  /** 운동 이름과 그 아래 굵은 초크 줄. 장부의 머리줄 역할 */
+  exName: { color: c.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.4 },
+  headRule: { height: 2, backgroundColor: c.text, marginTop: 8 },
   row: { flexDirection: 'row', alignItems: 'center' },
   text: { color: c.text, fontSize: 15 },
   sub: { color: c.sub, fontSize: 13 },
