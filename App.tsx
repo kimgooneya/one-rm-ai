@@ -7,7 +7,7 @@ import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressab
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CheckInScreen } from './src/screens/CheckInScreen';
 import { FinishScreen } from './src/screens/FinishScreen';
-import { HistoryScreen } from './src/screens/HistoryScreen';
+import { HistoryScreen, HistoryView } from './src/screens/HistoryScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { SessionScreen } from './src/screens/SessionScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -54,6 +54,8 @@ function Root() {
   const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
   const [tab, setTab] = useState<Tab>('home');
   const [route, setRoute] = useState<Route>({ name: 'tabs' });
+  // 기록 상세를 보고 돌아왔을 때 보던 달이 그대로 있도록 여기서 들고 있는다. null이면 이번 달
+  const [historyView, setHistoryView] = useState<HistoryView | null>(null);
   const toTabs = () => setRoute({ name: 'tabs' });
 
   // 안드로이드 뒤로 가기 버튼
@@ -99,7 +101,7 @@ function Root() {
               onOpenSession={openSession}
             />
           )}
-          {tab === 'history' && <HistoryScreen onOpenSession={openSession} />}
+          {tab === 'history' && <HistoryScreen view={historyView} onViewChange={setHistoryView} onOpenSession={openSession} />}
           {tab === 'stats' && <StatsScreen />}
           {tab === 'settings' && <SettingsScreen />}
         </View>
