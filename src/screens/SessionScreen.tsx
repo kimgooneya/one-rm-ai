@@ -1,5 +1,5 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
 import { Button, IconButton, Num, PrBadge, SectionTitle, Stat, Title, confirm, s } from '../components/ui';
 import { MUSCLE_ORDER, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
@@ -16,7 +16,7 @@ import { entryTags, setDetails } from '../lib/describe';
 import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime } from '../lib/format';
 import { planLabel } from '../lib/plan';
 import { useStore } from '../store';
-import { c, f, rpeColor } from '../theme';
+import { c, f, rpeColor, themed } from '../theme';
 import type { MuscleGroup } from '../types';
 
 export function SessionScreen(props: { id: string; onBack: () => void }) {
@@ -180,9 +180,9 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => ({
   head: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'center' },
   setRow: { paddingVertical: 7, borderBottomWidth: 1, borderColor: c.border },
   tag: { color: c.faint, fontSize: 10, fontWeight: '700' },
   main: { fontSize: 26, lineHeight: 28, fontFamily: f.num },
-});
+}));

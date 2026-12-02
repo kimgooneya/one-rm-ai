@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Icon, IconButton, Label, Num, NumInput, Scale, SectionTitle, TextField, Title, s } from '../components/ui';
 import { RPE_VALUES } from '../data/exercises';
 import { sessionExerciseNames } from '../lib/describe';
 import { fmtDate, fmtMonthDay, fmtWeekday } from '../lib/format';
 import { EMPTY_PLAN, carriedPlan, isSameWeekdayLastWeek, planFromSession, planLabel } from '../lib/plan';
 import { useStore } from '../store';
-import { c } from '../theme';
+import { c, themed } from '../theme';
 import type { PreCheck, SessionPlan } from '../types';
 
 const ONE_TO_FIVE = [1, 2, 3, 4, 5];
@@ -164,7 +164,7 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => ({
   source: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -174,4 +174,4 @@ const st = StyleSheet.create({
     borderBottomWidth: 1,
     borderColor: c.border,
   },
-});
+}));

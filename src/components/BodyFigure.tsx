@@ -9,10 +9,11 @@ import type { MuscleGroup } from '../types';
 import { Num, s } from './ui';
 
 /** 단계별 조각 색. 많이 한 부위일수록 초크가 짙게 묻는다. 0단계는 바탕보다 조금 밝은 철 */
-const LEVEL_COLORS: Record<MuscleLevel, string> = { 0: c.border, 1: c.faint, 2: c.sub, 3: c.text };
+// 테마가 바뀌면 색도 바뀌므로 그릴 때마다 읽는다
+const levelColor = (level: MuscleLevel) => [c.border, c.faint, c.sub, c.text][level];
 
 function Swatch(props: { level: MuscleLevel }) {
-  return <View style={{ width: 10, height: 10, backgroundColor: LEVEL_COLORS[props.level] }} />;
+  return <View style={{ width: 10, height: 10, backgroundColor: levelColor(props.level) }} />;
 }
 
 /** 부위별 세트 수를 초크 농도로 칠한 인체 그림 */
@@ -38,7 +39,7 @@ export function BodyFigure(props: {
         <Polygon
           key={plate.points}
           points={plate.points}
-          fill={LEVEL_COLORS[muscleLevel(props.sets[plate.muscle] ?? 0, props.steps)]}
+          fill={levelColor(muscleLevel(props.sets[plate.muscle] ?? 0, props.steps))}
         />
       ))}
     </Svg>

@@ -1,12 +1,12 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Icon, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
 import { DAY_MS, sessionSetCount, sessionVolume, weekStart } from '../lib/calc';
 import { sessionExerciseNames } from '../lib/describe';
 import { fmtDate, fmtDuration, fmtInt, fmtMonthDay, fmtWeekday } from '../lib/format';
 import { planLabel } from '../lib/plan';
 import { useStore } from '../store';
-import { c, r } from '../theme';
+import { c, r, themed } from '../theme';
 import type { Session } from '../types';
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -123,7 +123,7 @@ export function HomeScreen(props: { onStart: () => void; onResume: () => void; o
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => ({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -135,4 +135,4 @@ const st = StyleSheet.create({
   meta: { fontSize: 15, color: c.sub },
   live: { backgroundColor: c.text, borderRadius: r.md, padding: 16 },
   day: { height: 36, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card },
-});
+}));

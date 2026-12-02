@@ -1,10 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import { setE1rm } from '../lib/calc';
 import { setDetails, setSummary } from '../lib/describe';
 import { fmtNum } from '../lib/format';
-import { c, f, r, rpeColor } from '../theme';
+import { c, f, r, rpeColor, themed } from '../theme';
 import type { SetEntry, Unit } from '../types';
 import { Icon, Num, NumInput, PrBadge, s } from './ui';
 
@@ -95,7 +95,7 @@ export function SetRow(props: {
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => ({
   setBlock: { paddingVertical: 3 },
   typeBtn: { width: 36, height: 52, alignItems: 'center', justifyContent: 'center' },
   typeTag: { color: c.faint, fontSize: 10, fontWeight: '700', marginTop: -2 },
@@ -112,4 +112,4 @@ const st = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: c.border,
   },
-});
+}));

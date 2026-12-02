@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Pressable, Text, View } from 'react-native';
 import { IconButton, Num, SectionTitle, Title, s, useNow } from '../components/ui';
 import { dayKey, monthWeeks, sessionsByDay, ymdKey } from '../lib/calc';
 import { fmtDate } from '../lib/format';
 import { useStore } from '../store';
-import { c, r } from '../theme';
+import { c, r, themed } from '../theme';
 import { SessionRow } from './HomeScreen';
 
 const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
@@ -136,7 +136,7 @@ export function HistoryScreen(props: {
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => ({
   month: { flex: 1, color: c.text, fontSize: 17, fontWeight: '800' },
   monthNum: { fontSize: 28, lineHeight: 30 },
   week: { flexDirection: 'row', gap: 4 },
@@ -147,4 +147,4 @@ const st = StyleSheet.create({
   today: { borderWidth: 1.5, borderColor: c.text },
   dayNum: { fontSize: 20, color: c.faint },
   pickRule: { height: 2 },
-});
+}));

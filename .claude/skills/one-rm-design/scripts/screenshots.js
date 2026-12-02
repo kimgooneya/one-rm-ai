@@ -1,5 +1,6 @@
 // 웹 번들에 예시 기록을 넣고 주요 화면을 폰 크기로 찍는다.
 // 사용법: node screenshots.js <dist 폴더> <출력 폴더>
+// 밝은 테마로 찍으려면 THEME=light 를 앞에 붙인다.
 // playwright 또는 playwright-core 가 필요하다 (NODE_PATH로 위치를 알려 줄 수 있다).
 const http = require('http');
 const fs = require('fs');
@@ -67,7 +68,7 @@ function seed(withActive) {
         { ...set('work', 80, 5, null, null, null), done: false, id: 'u2' } ] },
     ],
   };
-  const kv = { settings: JSON.stringify({ unit: "kg", restTargetSec: 180 }), sessionIndex: JSON.stringify(sessions.map((s) => s.id)) };
+  const kv = { settings: JSON.stringify({ unit: "kg", restTargetSec: 180, theme: process.env.THEME || "dark" }), sessionIndex: JSON.stringify(sessions.map((s) => s.id)) };
   for (const s of sessions) kv['session:' + s.id] = JSON.stringify(s);
   if (withActive) kv.activeSession = JSON.stringify(active);
   return kv;

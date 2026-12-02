@@ -3,7 +3,7 @@ import { BarlowCondensed_700Bold } from '@expo-google-fonts/barlow-condensed/700
 import { useFonts } from 'expo-font';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Appearance, BackHandler, KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CheckInScreen } from './src/screens/CheckInScreen';
 import { FinishScreen } from './src/screens/FinishScreen';
@@ -19,7 +19,7 @@ import { restEndsAt, restState, restTargetFor } from './src/lib/rest';
 import { syncRestActivity } from './src/lib/restActivity';
 import { scheduleRestNotification } from './src/lib/restNotification';
 import { StoreProvider, useStore } from './src/store';
-import { c } from './src/theme';
+import { ThemeName, applyTheme, c, themed } from './src/theme';
 
 type Tab = 'home' | 'history' | 'stats' | 'settings';
 type Route =
@@ -154,20 +154,41 @@ function Root() {
   );
 }
 
+/**
+ * 설정의 테마를 색에 반영한다. 여기서 색을 바꾼 뒤 아래 화면을 그리므로 화면은 c를 그대로 읽으면 된다.
+ * 설정이 바뀌면 이 컴포넌트부터 다시 그려져 모든 화면이 새 색을 읽는다
+ */
+function Themed() {
+  const { settings } = useStore();
+  const system = useColorScheme();
+  const setting = settings.theme ?? 'dark';
+  const theme: ThemeName = setting === 'system' ? (system === 'light' ? 'light' : 'dark') : setting;
+  applyTheme(theme);
+
+  // 키보드와 시스템 창도 같은 모드로 뜨게 한다. 웹에는 이 함수가 없다
+  useEffect(() => {
+    if (Platform.OS !== 'web') Appearance.setColorScheme(setting === 'system' ? 'unspecified' : setting);
+  }, [setting]);
+
+  return (
+    <SafeAreaView style={[st.fill, { backgroundColor: c.bg }]}>
+      <StatusBar style={theme === 'light' ? 'dark' : 'light'} />
+      <Root />
+    </SafeAreaView>
+  );
+}
+
 export default function App() {
   return (
     <SafeAreaProvider>
       <StoreProvider>
-        <SafeAreaView style={[st.fill, { backgroundColor: c.bg }]}>
-          <StatusBar style="light" />
-          <Root />
-        </SafeAreaView>
+        <Themed />
       </StoreProvider>
     </SafeAreaProvider>
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => ({
   fill: { flex: 1 },
   tabBar: { flexDirection: 'row', borderTopWidth: 1, borderColor: c.border, backgroundColor: c.bg },
   // 선택한 탭은 위쪽 초크 줄로 표시한다
@@ -191,4 +212,4 @@ const st = StyleSheet.create({
     backgroundColor: c.text,
   },
   activeText: { color: c.ink, fontSize: 14, fontWeight: '800' },
-});
+}));
