@@ -1,6 +1,6 @@
-# one-rm-ai — 1RM 일지
+# 프로젝트 결정 사항
 
-세트별 RPE까지 기록하는 개인용 운동 일지 앱. 사용자와는 한국어로 대화한다.
+사용자와 대화로 정한 내용이다. 코드만 봐서는 알 수 없는 것만 적는다. 사용자와는 한국어로 대화한다.
 
 ## 결정된 사항
 
@@ -17,30 +17,3 @@
 - 이름에 있는 AI 분석 기능
 - 앱 아이콘(Expo 기본 아이콘 사용 중)
 - 실제 아이폰에서의 동작 확인. 지금까지는 웹 빌드를 폰 크기 화면으로 띄워 확인했다.
-
-## 명령
-
-```bash
-npm install
-npm test             # 계산 로직 테스트
-npm run typecheck
-npm run ios:device   # 연결된 아이폰에 Release 빌드 설치 (Mac + Xcode)
-npx expo start       # 개발 서버 (Expo Go)
-```
-
-패키지를 추가할 때는 `npx expo install <패키지>`를 쓴다. Expo API는 SDK마다 바뀌므로 기억에 의존하지 말고 `node_modules`의 타입 정의나 해당 버전 문서를 확인한다.
-
-## 구조
-
-- `App.tsx` — 탭과 화면 전환 (내비게이션 라이브러리 없이 상태로 처리)
-- `src/screens/` — 화면
-- `src/lib/calc.ts` — 추정 1RM, 볼륨, PR, 주간 집계. 변경 시 `tests/calc.test.ts`도 함께 고친다.
-- `src/lib/storage.ts` — AsyncStorage. 세션마다 별도 키로 저장한다.
-- `src/store.tsx` — 앱 상태
-- `ios/`, `android/` — 빌드 때 생성되는 폴더로 커밋하지 않는다. 네이티브 설정은 `app.json`에서 한다.
-
-## 규칙
-
-- 화면 문구는 한국어로 쓴다.
-- 워밍업 세트와 완료 표시하지 않은 세트는 볼륨, 1RM 추정, PR 집계에서 제외한다.
-- 무게 단위(kg/lb)는 표시만 바꾸고 저장된 숫자를 환산하지 않는다.
