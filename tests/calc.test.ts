@@ -6,10 +6,13 @@ import {
   isE1rmDeclining,
   isEffectiveSet,
   lastEntry,
+  monthWeeks,
   muscleStats,
   newE1rmPRs,
   repPRs,
   sessionVolume,
+  sessionsByDay,
+  dayKey,
   weekStart,
 } from '../src/lib/calc';
 import type { Session, SetEntry, SetType } from '../src/types';
@@ -129,4 +132,32 @@ test('가장 최근 기록 찾기', () => {
   assert.equal(found?.date, 3000);
   assert.equal(found?.entry.sets[0].weight, 110);
   assert.equal(lastEntry([other], 'squat'), null);
+});
+
+test('달력: 한 달을 월요일부터 시작하는 주로 나눈다', () => {
+  // 2026년 12월 1일은 화요일, 31일은 목요일
+  const dec = monthWeeks(2026, 11);
+  assert.equal(dec.length, 5);
+  assert.deepEqual(dec[0], [null, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(dec[4], [28, 29, 30, 31, null, null, null]);
+  // 2027년 2월은 월요일에 시작해 28일로 끝나므로 빈 칸 없이 4주
+  const feb = monthWeeks(2027, 1);
+  assert.equal(feb.length, 4);
+  assert.deepEqual(feb[0], [1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(feb[3], [22, 23, 24, 25, 26, 27, 28]);
+  // 일요일에 시작하는 달은 첫 주에 하루만 있다 (2026년 11월)
+  assert.deepEqual(monthWeeks(2026, 10)[0], [null, null, null, null, null, null, 1]);
+});
+
+test('달력: 기록을 현지 날짜별로 묶는다', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).getTime();
+  assert.equal(dayKey(at(2, 0)), '2026-12-02');
+  assert.equal(dayKey(at(2, 23)), '2026-12-02');
+  const morning = session('a', at(2, 7), 'squat', [set(100, 5, 8)]);
+  const night = session('b', at(2, 23), 'squat', [set(100, 5, 8)]);
+  const next = session('c', at(3, 0), 'squat', [set(100, 5, 8)]);
+  const byDay = sessionsByDay([next, night, morning]);
+  assert.deepEqual([...byDay.keys()], ['2026-12-03', '2026-12-02']);
+  assert.deepEqual(byDay.get('2026-12-02')?.map((x) => x.id), ['b', 'a']);
+  assert.equal(byDay.get('2026-12-04'), undefined);
 });
