@@ -61,6 +61,12 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 - 파일 내보내기/가져오기(`backup.ts`)와 화면 켜짐 유지(`WorkoutScreen.tsx`)는 `Platform.OS === 'web'` 분기가 있다.
 - 가로로 나란히 놓는 입력 칸에는 `flex: 1`과 함께 `minWidth: 0`을 줘야 웹에서 줄이 화면 밖으로 밀리지 않는다.
 - 버튼과 입력 칸에는 한국어 `accessibilityLabel`을 붙인다. 브라우저 자동화 테스트가 이 이름으로 요소를 찾는다.
+- 아이콘은 `ui.tsx`의 `Icon`, `IconButton`(Ionicons)을 쓴다. `@expo/vector-icons`를 통째로 import하면 모든 아이콘 글꼴이 번들에 들어가므로 `@expo/vector-icons/Ionicons`만 import한다.
+- 진동은 `ui.tsx`의 `haptic`을 쓴다. 웹에서는 아무 일도 하지 않는다.
+
+### 디자인
+
+화면에 보이는 것을 만들거나 고칠 때는 `.claude/skills/one-rm-design/SKILL.md`를 먼저 읽는다. 디자인 방향("철과 초크"), 색을 쓰는 규칙, 흔한 모습으로 돌아가는 징후, 스크린샷으로 확인하는 방법이 있다. 색과 반경, 숫자 글꼴은 `src/theme.ts`의 토큰만 쓰고, 숫자는 `ui.tsx`의 `Num`으로 쓴다.
 
 ### 네이티브 프로젝트
 

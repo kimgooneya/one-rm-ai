@@ -5,6 +5,7 @@ import {
   exerciseHistory,
   isE1rmDeclining,
   isEffectiveSet,
+  lastEntry,
   muscleStats,
   newE1rmPRs,
   repPRs,
@@ -116,4 +117,16 @@ test('e1RM 연속 하락 감지', () => {
   assert.equal(isE1rmDeclining(mk([100, 120, 118, 115])), true);
   assert.equal(isE1rmDeclining(mk([120, 118, 119])), false);
   assert.equal(isE1rmDeclining(mk([120, 118])), false);
+});
+
+test('가장 최근 기록 찾기', () => {
+  const old = session('a', 1000, 'squat', [set(100, 5, 8)]);
+  const recent = session('b', 3000, 'squat', [set(110, 3, 9)]);
+  const warmupOnly = session('c', 5000, 'squat', [set(60, 5, null, 'warmup')]);
+  const other = session('d', 7000, 'bench-press', [set(80, 5, 8)]);
+  // 세션 순서와 무관하게 가장 늦은 날짜를 고르고, 워밍업만 있는 기록은 건너뛴다
+  const found = lastEntry([old, other, warmupOnly, recent], 'squat');
+  assert.equal(found?.date, 3000);
+  assert.equal(found?.entry.sets[0].weight, 110);
+  assert.equal(lastEntry([other], 'squat'), null);
 });

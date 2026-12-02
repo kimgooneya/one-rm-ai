@@ -66,7 +66,8 @@ export function newEntry(exerciseId: string, template?: ExerciseEntry): Exercise
     variation: template?.variation ?? '',
     equipment: template?.equipment ?? { belt: false, sleeves: false, straps: false, wraps: false },
     note: '',
-    sets: [newSet()],
+    // 지난 기록이 있으면 그때의 세트 구성(유형, 무게, 횟수)을 미리 채운다
+    sets: template?.sets.length ? template.sets.map((v) => newSet(v)) : [newSet()],
   };
 }
 

@@ -84,6 +84,8 @@ export type Unit = 'kg' | 'lb';
 
 export interface Settings {
   unit: Unit;
+  /** 휴식 타이머의 목표 시간(초) */
+  restTargetSec: number;
 }
 
 export interface BackupFile {

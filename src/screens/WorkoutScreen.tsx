@@ -1,16 +1,45 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
-import { Button, Card, Chip, Label, NumInput, Scale, Sheet, TextField, confirm, s, useNow } from '../components/ui';
+import {
+  Button,
+  Chip,
+  Icon,
+  IconButton,
+  Label,
+  Num,
+  NumInput,
+  Sheet,
+  Stepper,
+  TextField,
+  confirm,
+  haptic,
+  s,
+  useNow,
+} from '../components/ui';
 import { SET_TYPES, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
-import { bestSet, setE1rm } from '../lib/calc';
+import { bestE1rm, lastEntry, setE1rm } from '../lib/calc';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { newEntry, newSet, useStore } from '../store';
-import { c } from '../theme';
+import { c, f, r, rpeColor } from '../theme';
 import type { Equipment, ExerciseEntry, Session, SetEntry } from '../types';
 
-const RPE_VALUES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
+/** RPE 값과 그때 남은 여유 횟수 */
+const RPE_OPTIONS: [number, string][] = [
+  [6, '4회 이상 여유'],
+  [6.5, '3~4회 여유'],
+  [7, '3회 여유'],
+  [7.5, '2~3회 여유'],
+  [8, '2회 여유'],
+  [8.5, '1~2회 여유'],
+  [9, '1회 여유'],
+  [9.5, '될 듯 말 듯'],
+  [10, '더 못 함'],
+];
+const REST_STEP = 30;
+const REST_MIN = 30;
+const REST_MAX = 900;
 const EQUIPMENT: [keyof Equipment, string][] = [
   ['belt', '벨트'],
   ['sleeves', '무릎 슬리브'],
@@ -28,16 +57,55 @@ function lastCompletedAt(session: Session): number | null {
   return last;
 }
 
-function Timers({ session }: { session: Session }) {
+function Elapsed({ startedAt }: { startedAt: number }) {
+  const now = useNow(1000);
+  return <Num style={st.timer}>{fmtDuration((now - startedAt) / 1000)}</Num>;
+}
+
+/** 마지막 세트를 끝낸 뒤 흐른 휴식 시간을 목표 시간과 함께 보여 주는 하단 막대 */
+function RestBar({ session, next }: { session: Session; next: string | null }) {
+  const { settings, setSettings } = useStore();
   const now = useNow(1000);
   const last = lastCompletedAt(session);
+  const target = settings.restTargetSec;
+  const elapsed = last == null ? 0 : Math.max(0, (now - last) / 1000);
+  const reached = last != null && elapsed >= target;
+  // 목표 시간을 넘기는 순간 한 번 진동으로 알린다
+  const wasReached = useRef(reached);
+  useEffect(() => {
+    if (reached && !wasReached.current) haptic('success');
+    wasReached.current = reached;
+  }, [reached]);
+  if (last == null) return null;
+
+  const setTarget = (v: number) =>
+    setSettings({ ...settings, restTargetSec: Math.min(REST_MAX, Math.max(REST_MIN, v)) });
+  // 쉬는 동안은 초크색, 목표를 넘기면 달아오른 색
+  const color = reached ? c.heat : c.text;
   return (
-    <View style={[s.row, { gap: 16 }]}>
-      <Text style={s.sub}>
-        경과 <Text style={st.timer}>{fmtDuration((now - session.startedAt) / 1000)}</Text>
-      </Text>
-      <Text style={s.sub}>
-        휴식 <Text style={[st.timer, { color: c.good }]}>{last == null ? '-' : fmtDuration((now - last) / 1000)}</Text>
+    <View style={st.rest}>
+      <View style={st.restTrack}>
+        <View style={{ width: `${Math.min(100, (elapsed / target) * 100)}%`, height: 3, backgroundColor: color }} />
+      </View>
+      <View style={[s.row, { justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 6 }]}>
+        <View style={[s.row, { gap: 10, alignItems: 'baseline' }]}>
+          <Num bold style={[st.restTime, { color }]}>
+            {fmtDuration(elapsed)}
+          </Num>
+          <Text style={{ color: reached ? c.heat : c.sub, fontSize: 13, fontWeight: '800' }}>
+            {reached ? '휴식 끝' : '휴식 중'}
+          </Text>
+        </View>
+        <Stepper
+          label="휴식 목표"
+          caption="목표"
+          value={fmtDuration(target)}
+          onMinus={() => setTarget(target - REST_STEP)}
+          onPlus={() => setTarget(target + REST_STEP)}
+        />
+      </View>
+      <Text style={[s.hint, { paddingHorizontal: 16, paddingBottom: 10 }]} numberOfLines={1}>
+        {next ?? '남은 세트가 없습니다'}
       </Text>
     </View>
   );
@@ -57,6 +125,16 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const [rpeFor, setRpeFor] = useState<{ entryId: string; setId: string } | null>(null);
   const [detailFor, setDetailFor] = useState<{ entryId: string; setId: string } | null>(null);
   const [optionsFor, setOptionsFor] = useState<string | null>(null);
+
+  // 운동별 지난 기록과 역대 최고 e1RM
+  const idsKey = active ? active.exercises.map((x) => x.exerciseId).join(',') : '';
+  const refs = useMemo(() => {
+    const m = new Map<string, { prev: ReturnType<typeof lastEntry>; best: number | null }>();
+    for (const id of idsKey ? idsKey.split(',') : []) {
+      if (!m.has(id)) m.set(id, { prev: lastEntry(sessions, id), best: bestE1rm(sessions, id) });
+    }
+    return m;
+  }, [sessions, idsKey]);
 
   if (!active) return null;
 
@@ -78,6 +156,9 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       completedAt: now,
       restSec: last == null ? null : Math.round((now - last) / 1000),
     });
+    haptic('tap');
+    // 본운동 세트는 완료하면서 바로 RPE를 고르게 한다
+    if (set.rpe == null && set.type !== 'warmup') setRpeFor({ entryId, setId: set.id });
   };
 
   const addExercise = (exerciseId: string) => {
@@ -90,19 +171,6 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
     updateActive((ses) => ({ ...ses, exercises: [...ses.exercises, newEntry(exerciseId, template)] }));
   };
 
-  const lastRecord = (exerciseId: string): string | null => {
-    for (const ses of sessions) {
-      for (const x of ses.exercises) {
-        if (x.exerciseId !== exerciseId) continue;
-        const b = bestSet(x);
-        if (!b) continue;
-        const rpe = b.set.rpe != null ? ` @${b.set.rpe}` : '';
-        return `지난 기록 ${fmtShortDate(ses.startedAt)}: ${fmtNum(b.set.weight)}${settings.unit} × ${b.set.reps}${rpe}`;
-      }
-    }
-    return null;
-  };
-
   const find = (ref: { entryId: string; setId: string } | null) => {
     const entry = ref && active.exercises.find((x) => x.id === ref.entryId);
     const set = entry && entry.sets.find((v) => v.id === ref!.setId);
@@ -112,75 +180,113 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const detailTarget = find(detailFor);
   const optionsEntry = active.exercises.find((x) => x.id === optionsFor) ?? null;
 
+  const u = settings.unit;
+  const allSets = active.exercises.flatMap((x) => x.sets);
+  const doneCount = allSets.filter((v) => v.done).length;
+  const setNo = (t: { entry: ExerciseEntry; set: SetEntry }) => t.entry.sets.indexOf(t.set) + 1;
+  const setSummary = (v: SetEntry) => `${fmtNum(v.weight)}${u} × ${v.reps ?? '-'}`;
+
+  // 아직 완료하지 않은 첫 세트
+  let next: string | null = null;
+  let nextSetId: string | null = null;
+  for (const x of active.exercises) {
+    const i = x.sets.findIndex((v) => !v.done);
+    if (i < 0) continue;
+    next = `다음  ${exerciseName(x.exerciseId)} ${i + 1}세트 · ${setSummary(x.sets[i])}`;
+    nextSetId = x.sets[i].id;
+    break;
+  }
+
   return (
     <View style={{ flex: 1 }}>
       <View style={st.header}>
-        <View style={[s.row, { justifyContent: 'space-between' }]}>
-          <Button label="‹ 홈" kind="ghost" small onPress={props.onBack} style={{ paddingHorizontal: 0 }} />
-          <Timers session={active} />
-          <Button label="운동 종료" small onPress={props.onFinish} />
+        <IconButton name="chevron-down" label="홈으로" onPress={props.onBack} color={c.text} size={26} />
+        <View style={{ alignItems: 'center' }}>
+          <Elapsed startedAt={active.startedAt} />
+          <Text style={s.hint}>{allSets.length ? `${doneCount}/${allSets.length}세트 완료` : '운동 시간'}</Text>
         </View>
+        <Button label="운동 종료" kind="secondary" small onPress={props.onFinish} />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 12, paddingBottom: 48 }} keyboardShouldPersistTaps="handled">
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {active.exercises.length === 0 && (
-          <Text style={[s.sub, { textAlign: 'center', marginVertical: 28 }]}>운동을 추가해 기록을 시작하세요.</Text>
+          <Text style={[s.sub, { marginVertical: 36, textAlign: 'center' }]}>운동을 추가해 기록을 시작하세요.</Text>
         )}
 
         {active.exercises.map((entry) => {
-          const prev = lastRecord(entry.exerciseId);
+          const name = exerciseName(entry.exerciseId);
+          const ref = refs.get(entry.exerciseId);
+          const prev = ref?.prev ?? null;
+          const best = ref?.best ?? null;
           const gear = EQUIPMENT.filter(([k]) => entry.equipment[k]).map(([, label]) => label);
           const tags = [entry.variation, ...gear].filter(Boolean).join(' · ');
+          const history = [
+            prev ? `지난 기록 ${fmtShortDate(prev.date)}` : null,
+            best != null ? `최고 e1RM ${fmtNum(best)}${u}` : null,
+          ].filter(Boolean);
+          const liveBest = entry.sets.reduce<number | null>((m, v) => {
+            const e = setE1rm(v);
+            return e != null && (m == null || e > m) ? e : m;
+          }, null);
           return (
-            <Card key={entry.id} style={{ marginBottom: 12, padding: 12 }}>
-              <View style={[s.row, { justifyContent: 'space-between' }]}>
-                <Text style={{ color: c.text, fontSize: 17, fontWeight: '800', flex: 1 }}>
-                  {exerciseName(entry.exerciseId)}
-                </Text>
-                <Button label="옵션" kind="ghost" small onPress={() => setOptionsFor(entry.id)} />
+            <View key={entry.id} style={{ marginBottom: 28 }}>
+              <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={st.exName}>{name}</Text>
+                  <Text style={[s.hint, { marginTop: 2 }]}>
+                    {[tags, history.length ? history.join(' · ') : '첫 기록'].filter(Boolean).join('  |  ')}
+                  </Text>
+                </View>
+                <IconButton name="ellipsis-horizontal" label={`${name} 옵션`} onPress={() => setOptionsFor(entry.id)} />
               </View>
-              {!!tags && <Text style={[s.sub, { color: c.accent }]}>{tags}</Text>}
-              {!!prev && <Text style={[s.sub, { marginTop: 2 }]}>{prev}</Text>}
 
-              <View style={[s.row, { marginTop: 10, marginBottom: 4, gap: 6 }]}>
-                <Text style={[st.colHead, { width: 44 }]}>세트</Text>
-                <Text style={[st.colHead, { flex: 1 }]}>{settings.unit}</Text>
+              {/* 운동 이름 아래 굵은 초크 줄. 장부의 머리줄 역할 */}
+              <View style={st.headRule} />
+              <View style={[s.row, { marginTop: 6, marginBottom: 4, gap: 6 }]}>
+                <Text style={[st.colHead, { width: 36 }]}>세트</Text>
+                <Text style={[st.colHead, { flex: 1.25 }]}>{u}</Text>
                 <Text style={[st.colHead, { flex: 1 }]}>횟수</Text>
-                <Text style={[st.colHead, { width: 52 }]}>RPE</Text>
-                <Text style={[st.colHead, { width: 44 }]}>완료</Text>
-                <View style={{ width: 30 }} />
+                <Text style={[st.colHead, { width: 58 }]}>RPE</Text>
+                <Text style={[st.colHead, { width: 58 }]}>완료</Text>
               </View>
 
               {entry.sets.map((set, i) => {
                 const est = setE1rm(set);
+                const isPr = est != null && best != null && est > best && est === liveBest;
+                const prevSet = prev?.entry.sets[i];
                 const info = [
-                  est != null ? `e1RM ${fmtNum(est)}${settings.unit}` : null,
+                  est != null ? `e1RM ${fmtNum(est)}${u}` : null,
                   set.restSec != null ? `휴식 ${fmtDuration(set.restSec)}` : null,
                   set.tempo ? `템포 ${set.tempo}` : null,
                   set.failed ? '실패' : null,
                   set.pain ? `통증: ${set.pain}` : null,
                   set.note || null,
+                  !set.done && prevSet
+                    ? `이전 ${setSummary(prevSet)}${prevSet.rpe != null ? ` @${prevSet.rpe}` : ''}`
+                    : null,
                 ].filter(Boolean);
+                const warm = set.type === 'warmup';
+                // 끝낸 세트는 칸을 지우고 초크로 쓴 글자만 남긴다. 아직 안 한 세트는 채울 칸으로 보인다
+                const cell = set.done ? st.cellDone : st.cellTodo;
+                const ink = set.done ? (warm ? c.sub : c.text) : c.sub;
                 return (
-                  <View key={set.id} style={[st.setBlock, set.done && { backgroundColor: c.goodDim }]}>
+                  <View key={set.id} style={st.setBlock}>
                     <View style={[s.row, { gap: 6 }]}>
                       <Pressable
                         accessibilityRole="button"
-                        accessibilityLabel={`${i + 1}번 세트 유형: ${SET_TYPE_LABEL[set.type]}`}
+                        accessibilityLabel={`${i + 1}번 세트 상세 (${SET_TYPE_LABEL[set.type]})`}
                         onPress={() => setDetailFor({ entryId: entry.id, setId: set.id })}
-                        style={[st.typeBtn, set.type === 'warmup' && { borderColor: c.warn }]}
+                        style={st.typeBtn}
                       >
-                        <Text style={{ color: set.type === 'warmup' ? c.warn : c.text, fontWeight: '700', fontSize: 13 }}>
-                          {i + 1}
-                          {set.type === 'work' ? '' : ` ${SET_TYPE_SHORT[set.type]}`}
-                        </Text>
+                        <Num style={{ fontSize: 20, color: warm ? c.faint : c.sub }}>{i + 1}</Num>
+                        {set.type !== 'work' && <Text style={st.typeTag}>{SET_TYPE_SHORT[set.type]}</Text>}
                       </Pressable>
                       <NumInput
                         label={`${i + 1}번 세트 무게`}
                         value={set.weight}
                         onChange={(v) => patchSet(entry.id, set.id, { weight: v })}
                         placeholder="0"
-                        style={st.numCell}
+                        style={[st.numCell, cell, { flex: 1.25, color: ink }]}
                       />
                       <NumInput
                         label={`${i + 1}번 세트 횟수`}
@@ -188,85 +294,133 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                         value={set.reps}
                         onChange={(v) => patchSet(entry.id, set.id, { reps: v })}
                         placeholder="0"
-                        style={st.numCell}
+                        style={[st.numCell, cell, { color: ink }]}
                       />
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`${i + 1}번 세트 RPE`}
                         onPress={() => setRpeFor({ entryId: entry.id, setId: set.id })}
-                        style={[st.rpeBtn, set.rpe != null && { borderColor: c.accent }]}
+                        style={[st.rpeBtn, cell]}
                       >
-                        <Text style={{ color: set.rpe != null ? c.text : c.sub, fontWeight: '700', fontSize: 15 }}>
-                          {set.rpe ?? '-'}
-                        </Text>
+                        <Num style={{ fontSize: 28, color: rpeColor(set.rpe) }}>{set.rpe ?? '–'}</Num>
                       </Pressable>
                       <Pressable
                         accessibilityRole="checkbox"
                         accessibilityLabel={`${i + 1}번 세트 완료`}
                         accessibilityState={{ checked: set.done }}
                         onPress={() => toggleDone(entry.id, set)}
-                        style={[st.checkBtn, set.done && { backgroundColor: c.good, borderColor: c.good }]}
+                        style={[
+                          st.checkBtn,
+                          // 끝낸 세트는 초크 표시만 남기고, 지금 할 세트 하나만 초크로 칠해 다음 동작을 가리킨다
+                          set.done && { borderColor: 'transparent' },
+                          set.id === nextSetId && { backgroundColor: c.text, borderColor: c.text },
+                        ]}
                       >
-                        <Text style={{ color: set.done ? c.bg : c.sub, fontWeight: '900', fontSize: 18 }}>✓</Text>
-                      </Pressable>
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${i + 1}번 세트 상세`}
-                        onPress={() => setDetailFor({ entryId: entry.id, setId: set.id })}
-                        style={st.moreBtn}
-                      >
-                        <Text style={{ color: c.sub, fontSize: 20, fontWeight: '800' }}>⋯</Text>
+                        <Icon
+                          name="checkmark-sharp"
+                          size={set.done ? 30 : 26}
+                          color={set.done ? c.text : set.id === nextSetId ? c.ink : c.faint}
+                        />
                       </Pressable>
                     </View>
-                    {info.length > 0 && <Text style={[s.sub, { marginTop: 4, marginLeft: 50 }]}>{info.join(' · ')}</Text>}
+                    {(info.length > 0 || isPr) && (
+                      <View style={[s.row, { marginTop: 3, marginLeft: 42, gap: 6, flexWrap: 'wrap' }]}>
+                        {isPr && <Text style={st.prBadge}>신기록</Text>}
+                        <Text style={[s.hint, { flexShrink: 1, color: c.faint }]}>{info.join(' · ')}</Text>
+                      </View>
+                    )}
                   </View>
                 );
               })}
 
               <Button
-                label="+ 세트 추가"
-                kind="secondary"
+                label="세트 추가"
+                icon="add"
+                kind="ghost"
                 small
-                style={{ marginTop: 8 }}
+                style={{ marginTop: 6, minHeight: 44, borderTopWidth: 1, borderColor: c.border, borderRadius: 0 }}
                 onPress={() => patchEntry(entry.id, (x) => ({ ...x, sets: [...x.sets, newSet(x.sets[x.sets.length - 1])] }))}
               />
-            </Card>
+            </View>
           );
         })}
 
-        <Button label="+ 운동 추가" kind="secondary" onPress={() => setPicker(true)} />
-        <Button
-          label="이 운동 기록 버리기"
-          kind="ghost"
-          small
-          style={{ marginTop: 24 }}
+        <Button label="운동 추가" icon="add" kind="secondary" large onPress={() => setPicker(true)} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="이 운동 기록 버리기"
+          style={{ marginTop: 28, alignSelf: 'center', padding: 10 }}
           onPress={() =>
             confirm('기록 버리기', '지금까지 입력한 이번 운동 기록이 모두 삭제됩니다.', '버리기', () => {
               discardActive();
               props.onDiscarded();
             })
           }
-        />
+        >
+          <Text style={[s.sub, { textDecorationLine: 'underline' }]}>이 운동 기록 버리기</Text>
+        </Pressable>
       </ScrollView>
+
+      <RestBar session={active} next={next} />
 
       <ExercisePicker visible={picker} onClose={() => setPicker(false)} onPick={addExercise} />
 
-      <Sheet visible={!!rpeTarget} onClose={() => setRpeFor(null)} title="RPE">
-        <Text style={[s.sub, { marginBottom: 12 }]}>10 = 더 못 함 · 9 = 1회 여유 · 8 = 2회 여유 · 7 = 3회 여유</Text>
+      <Sheet
+        visible={!!rpeTarget}
+        onClose={() => setRpeFor(null)}
+        title={rpeTarget ? `RPE · ${exerciseName(rpeTarget.entry.exerciseId)} ${setNo(rpeTarget)}세트` : 'RPE'}
+      >
         {rpeTarget && (
-          <Scale
-            label="RPE"
-            values={RPE_VALUES}
-            value={rpeTarget.set.rpe}
-            onChange={(v) => {
-              patchSet(rpeTarget.entry.id, rpeTarget.set.id, { rpe: v });
-              setRpeFor(null);
-            }}
-          />
+          <View>
+            <Text style={[s.sub, { marginBottom: 10 }]}>
+              {setSummary(rpeTarget.set)} · 이 세트를 끝냈을 때 몇 회 더 할 수 있었나요?
+            </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -4 }}>
+              {RPE_OPTIONS.map(([v, desc]) => {
+                const on = rpeTarget.set.rpe === v;
+                return (
+                  <View key={v} style={{ width: '50%', padding: 4 }}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`RPE ${v}`}
+                      accessibilityState={{ selected: on }}
+                      onPress={() => {
+                        patchSet(rpeTarget.entry.id, rpeTarget.set.id, { rpe: v });
+                        setRpeFor(null);
+                      }}
+                      style={[st.rpeOpt, on && { borderColor: c.text }]}
+                    >
+                      <Num style={[st.rpeOptNum, { color: rpeColor(v) }]}>{v}</Num>
+                      <Text style={[s.sub, { flex: 1 }, on && { color: c.text }]} numberOfLines={1}>
+                        {desc}
+                      </Text>
+                    </Pressable>
+                  </View>
+                );
+              })}
+              <View style={{ width: '50%', padding: 4 }}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="RPE 지우기"
+                  onPress={() => {
+                    patchSet(rpeTarget.entry.id, rpeTarget.set.id, { rpe: null });
+                    setRpeFor(null);
+                  }}
+                  style={[st.rpeOpt, { justifyContent: 'center', backgroundColor: 'transparent', borderColor: c.border }]}
+                >
+                  <Text style={s.sub}>{rpeTarget.set.rpe == null ? '건너뛰기' : '지우기'}</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
         )}
       </Sheet>
 
-      <Sheet visible={!!detailTarget} onClose={() => setDetailFor(null)} title="세트 상세">
+      <Sheet
+        visible={!!detailTarget}
+        onClose={() => setDetailFor(null)}
+        title={detailTarget ? `${exerciseName(detailTarget.entry.exerciseId)} ${setNo(detailTarget)}세트` : ''}
+      >
         {detailTarget && (
           <View style={{ gap: 14 }}>
             <View>
@@ -387,39 +541,58 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
 }
 
 const st = StyleSheet.create({
-  header: { paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderColor: c.border, backgroundColor: c.bg },
-  timer: { color: c.text, fontSize: 16, fontWeight: '800', fontVariant: ['tabular-nums'] },
-  colHead: { color: c.sub, fontSize: 12, textAlign: 'center' },
-  setBlock: { borderRadius: 10, padding: 4, marginBottom: 4 },
-  typeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: c.border,
+  header: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: c.cardAlt,
-  },
-  rpeBtn: {
-    width: 52,
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
     borderColor: c.border,
-    alignItems: 'center',
-    justifyContent: 'center',
     backgroundColor: c.bg,
   },
+  timer: { fontSize: 30, lineHeight: 32 },
+  exName: { color: c.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.4 },
+  headRule: { height: 2, backgroundColor: c.text, marginTop: 8 },
+  colHead: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  setBlock: { paddingVertical: 3 },
+  typeBtn: { width: 36, height: 52, alignItems: 'center', justifyContent: 'center' },
+  typeTag: { color: c.faint, fontSize: 10, fontWeight: '700', marginTop: -2 },
+  numCell: { flex: 1, minWidth: 0, height: 52, paddingHorizontal: 4, fontSize: 28, fontFamily: f.num },
+  cellTodo: { backgroundColor: c.card },
+  cellDone: { backgroundColor: 'transparent' },
+  rpeBtn: { width: 58, height: 52, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
   checkBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: c.border,
+    width: 58,
+    height: 52,
+    borderRadius: r.sm,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: c.border,
   },
-  numCell: { flex: 1, minWidth: 0, paddingHorizontal: 4 },
-  moreBtn: { width: 30, height: 44, alignItems: 'center', justifyContent: 'center' },
+  prBadge: {
+    backgroundColor: c.heat,
+    color: c.ink,
+    fontSize: 11,
+    fontWeight: '900',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 2,
+    overflow: 'hidden',
+  },
+  rest: { backgroundColor: c.bg },
+  restTrack: { height: 3, backgroundColor: c.border },
+  restTime: { fontSize: 46, lineHeight: 48 },
+  rpeOpt: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 56,
+    borderRadius: r.sm,
+    paddingHorizontal: 12,
+    backgroundColor: c.cardAlt,
+    borderWidth: 1.5,
+    borderColor: 'transparent',
+  },
+  rpeOptNum: { width: 50, fontSize: 28 },
 });

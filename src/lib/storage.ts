@@ -8,7 +8,7 @@ const K_INDEX = 'sessionIndex';
 const K_ACTIVE = 'activeSession';
 const sessionKey = (id: string) => `session:${id}`;
 
-export const DEFAULT_SETTINGS: Settings = { unit: 'kg' };
+export const DEFAULT_SETTINGS: Settings = { unit: 'kg', restTargetSec: 180 };
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
   const raw = await AsyncStorage.getItem(key);

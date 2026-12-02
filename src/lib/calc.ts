@@ -56,6 +56,17 @@ export function bestSet(entry: ExerciseEntry): { set: SetEntry; e1rm: number } |
   return best;
 }
 
+/** 해당 운동을 가장 최근에 한 기록. 본운동 세트가 없는 기록은 건너뛴다 */
+export function lastEntry(sessions: Session[], exerciseId: string): { entry: ExerciseEntry; date: number } | null {
+  let last: { entry: ExerciseEntry; date: number } | null = null;
+  for (const session of sessions) {
+    if (last && session.startedAt <= last.date) continue;
+    const entry = session.exercises.find((x) => x.exerciseId === exerciseId && x.sets.some(isWorkSet));
+    if (entry) last = { entry, date: session.startedAt };
+  }
+  return last;
+}
+
 export interface ExerciseHistoryPoint {
   sessionId: string;
   date: number;
