@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Button, Icon, IconButton, Label, Num, NumInput, Scale, SectionTitle, TextField, Title, s } from '../components/ui';
+import { RPE_VALUES } from '../data/exercises';
+import { sessionExerciseNames } from '../lib/describe';
 import { fmtDate, fmtMonthDay, fmtWeekday } from '../lib/format';
 import { EMPTY_PLAN, carriedPlan, isSameWeekdayLastWeek, planFromSession, planLabel } from '../lib/plan';
 import { useStore } from '../store';
@@ -8,7 +10,6 @@ import { c } from '../theme';
 import type { PreCheck, SessionPlan } from '../types';
 
 const ONE_TO_FIVE = [1, 2, 3, 4, 5];
-const TARGET_RPE = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10];
 /** 불러올 수 있게 보여 주는 최근 기록 수 */
 const RECENT = 4;
 
@@ -55,7 +56,7 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
           <Label>지난 운동을 오늘 계획으로 불러오기</Label>
           {recent.map((x) => {
             const on = x.id === sourceId;
-            const names = [...new Set(x.exercises.map((e) => exerciseName(e.exerciseId)))];
+            const names = sessionExerciseNames(x, exerciseName);
             const sets = x.exercises.reduce((n, e) => n + e.sets.length, 0);
             const label = planLabel(x.plan);
             return (
@@ -96,7 +97,7 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
       <Label>목표 RPE (오늘 운동 공통)</Label>
       <Scale
         label="목표 RPE"
-        values={TARGET_RPE}
+        values={RPE_VALUES}
         columns={5}
         value={plan.targetRpe}
         onChange={(v) => setPlan((p) => ({ ...p, targetRpe: v }))}

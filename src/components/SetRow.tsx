@@ -1,0 +1,115 @@
+import React from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
+import { setE1rm } from '../lib/calc';
+import { setDetails, setSummary } from '../lib/describe';
+import { fmtNum } from '../lib/format';
+import { c, f, r, rpeColor } from '../theme';
+import type { SetEntry, Unit } from '../types';
+import { Icon, Num, NumInput, PrBadge, s } from './ui';
+
+/** 운동 중 화면의 세트 한 줄: 번호, 무게, 횟수, RPE, 완료 표시와 그 아래 보조 문구 */
+export function SetRow(props: {
+  set: SetEntry;
+  index: number;
+  unit: Unit;
+  /** 지금 할 차례인 세트 */
+  isNext: boolean;
+  isPr: boolean;
+  /** 지난 기록의 같은 순서 세트 */
+  prevSet: SetEntry | undefined;
+  onChange: (patch: Partial<SetEntry>) => void;
+  onToggleDone: () => void;
+  onOpenDetail: () => void;
+  onOpenRpe: () => void;
+}) {
+  const { set, index, unit: u, isNext, isPr, prevSet } = props;
+  const no = index + 1;
+  const est = setE1rm(set);
+  const info = [
+    est != null ? `e1RM ${fmtNum(est)}${u}` : null,
+    ...setDetails(set, u),
+    !set.done && prevSet ? `이전 ${setSummary(prevSet, u)}${prevSet.rpe != null ? ` @${prevSet.rpe}` : ''}` : null,
+  ].filter(Boolean);
+  const warm = set.type === 'warmup';
+  // 끝낸 세트는 칸을 지우고 초크로 쓴 글자만 남긴다. 아직 안 한 세트는 채울 칸으로 보인다
+  const cell = set.done ? st.cellDone : st.cellTodo;
+  const ink = set.done ? (warm ? c.sub : c.text) : c.sub;
+  return (
+    <View style={st.setBlock}>
+      <View style={[s.row, { gap: 6 }]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${no}번 세트 상세 (${SET_TYPE_LABEL[set.type]})`}
+          onPress={props.onOpenDetail}
+          style={st.typeBtn}
+        >
+          <Num style={{ fontSize: 20, color: warm ? c.faint : c.sub }}>{no}</Num>
+          {set.type !== 'work' && <Text style={st.typeTag}>{SET_TYPE_SHORT[set.type]}</Text>}
+        </Pressable>
+        <NumInput
+          label={`${no}번 세트 무게`}
+          value={set.weight}
+          onChange={(v) => props.onChange({ weight: v })}
+          placeholder="0"
+          style={[st.numCell, cell, { flex: 1.25, color: ink }]}
+        />
+        <NumInput
+          label={`${no}번 세트 횟수`}
+          integer
+          value={set.reps}
+          onChange={(v) => props.onChange({ reps: v })}
+          placeholder="0"
+          style={[st.numCell, cell, { color: ink }]}
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${no}번 세트 RPE`}
+          onPress={props.onOpenRpe}
+          style={[st.rpeBtn, cell]}
+        >
+          <Num style={{ fontSize: 28, color: rpeColor(set.rpe) }}>{set.rpe ?? '–'}</Num>
+        </Pressable>
+        <Pressable
+          accessibilityRole="checkbox"
+          accessibilityLabel={`${no}번 세트 완료`}
+          accessibilityState={{ checked: set.done }}
+          onPress={props.onToggleDone}
+          style={[
+            st.checkBtn,
+            // 끝낸 세트는 초크 표시만 남기고, 지금 할 세트 하나만 초크로 칠해 다음 동작을 가리킨다
+            set.done && { borderColor: 'transparent' },
+            isNext && { backgroundColor: c.text, borderColor: c.text },
+          ]}
+        >
+          <Icon name="checkmark-sharp" size={set.done ? 30 : 26} color={set.done ? c.text : isNext ? c.ink : c.faint} />
+        </Pressable>
+      </View>
+      {(info.length > 0 || isPr) && (
+        <View style={[s.row, { marginTop: 3, marginLeft: 42, gap: 6, flexWrap: 'wrap' }]}>
+          {isPr && <PrBadge label="신기록" small />}
+          <Text style={[s.hint, { flexShrink: 1, color: c.faint }]}>{info.join(' · ')}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const st = StyleSheet.create({
+  setBlock: { paddingVertical: 3 },
+  typeBtn: { width: 36, height: 52, alignItems: 'center', justifyContent: 'center' },
+  typeTag: { color: c.faint, fontSize: 10, fontWeight: '700', marginTop: -2 },
+  numCell: { flex: 1, minWidth: 0, height: 52, paddingHorizontal: 4, fontSize: 28, fontFamily: f.num },
+  cellTodo: { backgroundColor: c.card },
+  cellDone: { backgroundColor: 'transparent' },
+  rpeBtn: { width: 58, height: 52, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
+  checkBtn: {
+    width: 58,
+    height: 52,
+    borderRadius: r.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: c.border,
+  },
+});

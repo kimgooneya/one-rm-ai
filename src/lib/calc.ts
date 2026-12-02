@@ -1,5 +1,8 @@
 import type { Exercise, ExerciseEntry, MuscleGroup, Session, SetEntry } from '../types';
 
+export const DAY_MS = 86400_000;
+export const WEEK_MS = 7 * DAY_MS;
+
 const MAX_E1RM_REPS = 12;
 export const EFFECTIVE_RPE = 7;
 

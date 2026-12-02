@@ -1,10 +1,11 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button, IconButton, Num, SectionTitle, Stat, Title, confirm, s } from '../components/ui';
+import { Button, IconButton, Num, PrBadge, SectionTitle, Stat, Title, confirm, s } from '../components/ui';
 import { SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import { bestE1rm, newE1rmPRs, sessionSetCount, sessionVolume, setE1rm } from '../lib/calc';
+import { entryTags, setDetails } from '../lib/describe';
 import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime } from '../lib/format';
-import { isOffPlan, planLabel } from '../lib/plan';
+import { planLabel } from '../lib/plan';
 import { useStore } from '../store';
 import { c, f, rpeColor } from '../theme';
 
@@ -76,27 +77,17 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
 
       {session.exercises.map((entry) => {
         const allTimeBest = bestE1rm(sessions, entry.exerciseId);
-        const gear = (
-          [
-            ['belt', '벨트'],
-            ['sleeves', '무릎 슬리브'],
-            ['wraps', '손목 랩'],
-            ['straps', '스트랩'],
-          ] as const
-        )
-          .filter(([k]) => entry.equipment[k])
-          .map(([, label]) => label);
-        const tags = [entry.variation, ...gear].filter(Boolean).join(' · ');
+        const tags = entryTags(entry);
         return (
           <View key={entry.id} style={{ marginTop: 32 }}>
             <View style={[s.row, { justifyContent: 'space-between', gap: 8 }]}>
-              <Text style={st.exName}>{exerciseName(entry.exerciseId)}</Text>
-              {prIds.has(entry.exerciseId) && <Text style={st.prBadge}>e1RM 신기록</Text>}
+              <Text style={[s.exName, { flex: 1 }]}>{exerciseName(entry.exerciseId)}</Text>
+              {prIds.has(entry.exerciseId) && <PrBadge label="e1RM 신기록" />}
             </View>
             {!!tags && <Text style={[s.hint, { marginTop: 2 }]}>{tags}</Text>}
             {!!entry.note && <Text style={[s.sub, { marginTop: 2 }]}>{entry.note}</Text>}
 
-            <View style={st.headRule} />
+            <View style={s.headRule} />
             <View style={[s.row, { marginTop: 6, marginBottom: 2 }]}>
               <Text style={[st.head, { width: 34, textAlign: 'left' }]}>세트</Text>
               <Text style={[st.head, { flex: 1, textAlign: 'left' }]}>무게 × 횟수</Text>
@@ -109,12 +100,7 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
               const extra = [
                 set.type !== 'work' ? SET_TYPE_LABEL[set.type] : null,
                 est != null && allTimeBest ? `최고 대비 ${Math.round((est / allTimeBest) * 100)}%` : null,
-                set.restSec != null ? `휴식 ${fmtDuration(set.restSec)}` : null,
-                set.tempo ? `템포 ${set.tempo}` : null,
-                set.failed ? '실패' : null,
-                set.pain ? `통증: ${set.pain}` : null,
-                set.note || null,
-                isOffPlan(set) ? `계획 ${fmtNum(set.plannedWeight ?? set.weight)}${u} × ${set.plannedReps ?? set.reps}` : null,
+                ...setDetails(set, u),
               ].filter(Boolean);
               return (
                 <View key={set.id} style={st.setRow}>
@@ -161,18 +147,6 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
 }
 
 const st = StyleSheet.create({
-  exName: { color: c.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.4, flex: 1 },
-  headRule: { height: 2, backgroundColor: c.text, marginTop: 8 },
-  prBadge: {
-    backgroundColor: c.heat,
-    color: c.ink,
-    fontSize: 12,
-    fontWeight: '900',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 2,
-    overflow: 'hidden',
-  },
   head: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'center' },
   setRow: { paddingVertical: 7, borderBottomWidth: 1, borderColor: c.border },
   tag: { color: c.faint, fontSize: 10, fontWeight: '700' },
