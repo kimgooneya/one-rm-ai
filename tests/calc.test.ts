@@ -6,6 +6,10 @@ import {
   isE1rmDeclining,
   isEffectiveSet,
   lastEntry,
+  muscleLevel,
+  SESSION_LEVEL_STEPS,
+  sessionMuscleStats,
+  WEEK_LEVEL_STEPS,
   muscleStats,
   newE1rmPRs,
   repPRs,
@@ -129,4 +133,21 @@ test('가장 최근 기록 찾기', () => {
   assert.equal(found?.date, 3000);
   assert.equal(found?.entry.sets[0].weight, 110);
   assert.equal(lastEntry([other], 'squat'), null);
+});
+
+test('세트 수를 인체 그림 농도 단계로 나눈다', () => {
+  assert.deepEqual(
+    [0, 1, 4, 5, 9, 10, 30].map((n) => muscleLevel(n, WEEK_LEVEL_STEPS)),
+    [0, 1, 1, 2, 2, 3, 3],
+  );
+  assert.deepEqual(
+    [0, 1, 2, 3, 5, 6].map((n) => muscleLevel(n, SESSION_LEVEL_STEPS)),
+    [0, 1, 1, 2, 2, 3],
+  );
+});
+
+test('기록 하나의 부위별 세트 수', () => {
+  const one = session('a', 5000, 'squat', [set(100, 5, 8), set(100, 5, 6), set(60, 5, null, 'warmup')]);
+  const stats = sessionMuscleStats(one, () => ({ id: 'squat', name: '스쿼트', muscle: 'quads' }));
+  assert.deepEqual(stats, { quads: { sets: 2, effectiveSets: 1, volume: 1000 } });
 });

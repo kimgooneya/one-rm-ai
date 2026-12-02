@@ -216,17 +216,20 @@ export function IconButton(props: {
   onPress: () => void;
   color?: string;
   size?: number;
+  disabled?: boolean;
   style?: StyleProp<ViewStyle>;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={props.label}
+      accessibilityState={{ disabled: !!props.disabled }}
+      disabled={props.disabled}
       onPress={props.onPress}
       hitSlop={6}
       style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.5 }, props.style]}
     >
-      <Icon name={props.name} size={props.size ?? 22} color={props.color ?? c.sub} />
+      <Icon name={props.name} size={props.size ?? 22} color={props.disabled ? c.border : (props.color ?? c.sub)} />
     </Pressable>
   );
 }
