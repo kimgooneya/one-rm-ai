@@ -5,6 +5,13 @@ import { exportBackup, pickBackup } from '../lib/backup';
 import { fmtDuration } from '../lib/format';
 import { REST_STEP, withDefaultRestTarget } from '../lib/rest';
 import { useStore } from '../store';
+import { ThemeSetting } from '../types';
+
+const THEMES: [ThemeSetting, string][] = [
+  ['dark', '어둡게'],
+  ['light', '밝게'],
+  ['system', '기기 설정'],
+];
 
 export function SettingsScreen() {
   const { settings, setSettings, sessions, buildBackup, restoreBackup, active } = useStore();
@@ -42,6 +49,18 @@ export function SettingsScreen() {
       <View style={[s.row, { gap: 8 }]}>
         {(['kg', 'lb'] as const).map((u) => (
           <Chip key={u} label={u} active={settings.unit === u} onPress={() => setSettings({ ...settings, unit: u })} />
+        ))}
+      </View>
+
+      <SectionTitle>화면 테마</SectionTitle>
+      <View style={[s.row, { gap: 8 }]}>
+        {THEMES.map(([key, label]) => (
+          <Chip
+            key={key}
+            label={label}
+            active={(settings.theme ?? 'dark') === key}
+            onPress={() => setSettings({ ...settings, theme: key })}
+          />
         ))}
       </View>
 

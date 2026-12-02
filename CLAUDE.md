@@ -80,6 +80,8 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 화면에 보이는 것을 만들거나 고칠 때는 `.claude/skills/one-rm-design/SKILL.md`를 먼저 읽는다. 디자인 방향("철과 초크"), 색을 쓰는 규칙, 흔한 모습으로 돌아가는 징후, 스크린샷으로 확인하는 방법이 있다. 색과 반경, 숫자 글꼴은 `src/theme.ts`의 토큰만 쓰고, 숫자는 `ui.tsx`의 `Num`으로 쓴다.
 
+테마는 어두운 것과 밝은 것 둘이다(`Settings.theme`, 없으면 어두운 테마). `App.tsx`의 `Themed`가 설정을 읽어 `applyTheme`으로 `c`의 값을 바꿔 넣은 뒤 화면을 그린다. 그래서 스타일 모음은 `StyleSheet.create` 대신 `themed(() => ({ ... }))`로 만들고(테마가 바뀌면 다시 만들어진다), `c`의 값을 모듈 최상위 상수에 담아 두지 않는다. 화면을 `React.memo`로 감싸면 테마가 바뀌어도 다시 그려지지 않으니 쓰지 않는다.
+
 ### 네이티브 프로젝트
 
 `ios/`와 `android/`는 빌드 때 생성되며 커밋하지 않는다. 네이티브 설정은 `app.json`에서 바꾼다. 앱 식별자 `com.kimgooneya.onerm`을 바꾸면 이미 설치된 앱의 기록과 이어지지 않는다.

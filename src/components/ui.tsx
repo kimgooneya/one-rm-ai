@@ -9,14 +9,13 @@ import {
   Pressable,
   ScrollView,
   StyleProp,
-  StyleSheet,
   Text,
   TextInput,
   TextStyle,
   View,
   ViewStyle,
 } from 'react-native';
-import { c, f, r } from '../theme';
+import { c, f, r, themed } from '../theme';
 
 export function confirm(title: string, message: string, okLabel: string, onOk: () => void) {
   if (Platform.OS === 'web') {
@@ -364,7 +363,7 @@ export function Sheet(props: { visible: boolean; onClose: () => void; title: str
   );
 }
 
-export const s = StyleSheet.create({
+export const s = themed(() => ({
   num: { fontFamily: f.num, color: c.text, fontVariant: ['tabular-nums'] },
   btn: {
     minHeight: 48,
@@ -415,7 +414,7 @@ export const s = StyleSheet.create({
     paddingVertical: 8,
   },
   numInput: { fontFamily: f.num, fontSize: 22, textAlign: 'center', fontVariant: ['tabular-nums'] },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)' },
+  backdrop: { flex: 1, backgroundColor: c.scrim },
   sheet: {
     maxHeight: '82%',
     backgroundColor: c.card,
@@ -445,4 +444,4 @@ export const s = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
   text: { color: c.text, fontSize: 15 },
   sub: { color: c.sub, fontSize: 13 },
-});
+}));

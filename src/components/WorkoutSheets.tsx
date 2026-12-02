@@ -1,7 +1,7 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { EQUIPMENT, RPE_OPTIONS, SET_TYPES, SET_TYPE_LABEL } from '../data/exercises';
-import { c, r, rpeColor } from '../theme';
+import { c, r, rpeColor, themed } from '../theme';
 import type { ExerciseEntry, SetEntry } from '../types';
 import { fmtDuration } from '../lib/format';
 import { REST_STEP } from '../lib/rest';
@@ -181,7 +181,7 @@ export function EntryOptionsSheet(props: {
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => ({
   rpeOpt: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -194,4 +194,4 @@ const st = StyleSheet.create({
   },
   rpeOptNum: { width: 50, fontSize: 28 },
   targetTag: { color: c.text, fontSize: 11, fontWeight: '800', borderWidth: 1, borderColor: c.sub, borderRadius: 2, paddingHorizontal: 4 },
-});
+}));

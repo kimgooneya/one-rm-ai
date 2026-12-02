@@ -1,6 +1,6 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { SetRow } from '../components/SetRow';
 import { EntryOptionsSheet, RpeSheet, SetDetailSheet } from '../components/WorkoutSheets';
@@ -13,7 +13,7 @@ import { entryProgress } from '../lib/plan';
 import { REST_STEP, restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
 import { newEntry, newSet, useStore } from '../store';
-import { c } from '../theme';
+import { c, themed } from '../theme';
 import type { ExerciseEntry, Session, SetEntry } from '../types';
 
 type SetRef = { entryId: string; setId: string };
@@ -359,7 +359,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   );
 }
 
-const st = StyleSheet.create({
+const st = themed(() => ({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -385,4 +385,4 @@ const st = StyleSheet.create({
   restStatus: { fontSize: 13, fontWeight: '800' },
   restTrack: { height: 4, backgroundColor: c.border, marginTop: 4 },
   restTime: { fontSize: 96, lineHeight: 98 },
-});
+}));

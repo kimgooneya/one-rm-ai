@@ -111,7 +111,11 @@ export interface Settings {
   restTargetSec: number;
   /** 운동(exerciseId)마다 따로 정한 휴식 시간(초). 여기 없는 운동은 기본값을 쓴다. 예전 설정과 백업에는 없다 */
   restByExercise?: Record<string, number>;
+  /** 화면 테마. 'system'은 기기의 화면 모드를 따른다. 예전 설정과 백업에는 없고, 없으면 어두운 테마다 */
+  theme?: ThemeSetting;
 }
+
+export type ThemeSetting = 'system' | 'dark' | 'light';
 
 export interface BackupFile {
   app: 'one-rm-ai';
