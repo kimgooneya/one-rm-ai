@@ -8,7 +8,7 @@
     "userInterfaceStyle": "dark",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.onermai.app"
+      "bundleIdentifier": "com.kimgooneya.onerm"
     },
     "android": {
       "adaptiveIcon": {
@@ -18,11 +18,10 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.onermai.app"
+      "package": "com.kimgooneya.onerm"
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    },
-    "backgroundColor": "#0E1014"
+    }
   }
 }
