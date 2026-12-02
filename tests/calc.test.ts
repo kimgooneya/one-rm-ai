@@ -14,6 +14,8 @@ import {
   muscleStats,
   newE1rmPRs,
   repPRs,
+  rpeRatio,
+  weightFor,
   sessionVolume,
   sessionsByDay,
   dayKey,
@@ -63,9 +65,33 @@ test('e1rm: 1회 RPE 10은 그 무게 그대로', () => {
 });
 
 test('e1rm: RPE가 낮을수록 추정치가 높다', () => {
-  assert.equal(e1rm(100, 5, 10), 100 * (1 + 5 / 30));
-  assert.equal(e1rm(100, 5, 8), 100 * (1 + 7 / 30));
+  assert.equal(e1rm(100, 5, 10), 100 / rpeRatio(5, 10)!);
+  assert.equal(e1rm(100, 5, 8), 100 / rpeRatio(5, 8)!);
+  assert.ok(e1rm(100, 5, 8)! > e1rm(100, 5, 10)!);
   assert.equal(e1rm(100, 5, null), e1rm(100, 5, 10));
+});
+
+const near = (v: number | null, want: number) => assert.ok(v != null && Math.abs(v - want) < 1e-9, `${v} != ${want}`);
+
+test('rpeRatio: RPE 표의 값', () => {
+  near(rpeRatio(1, 10), 1);
+  near(rpeRatio(1, 6.5), 0.878);
+  near(rpeRatio(5, 8), 0.811);
+  near(rpeRatio(8, 9.5), 0.774);
+  near(rpeRatio(10, 10), 0.739);
+  near(rpeRatio(12, 10), 0.68);
+  near(rpeRatio(12, 6.5), 0.586);
+  // 표에 없는 RPE 6도 값이 있고, 6.5보다 가볍다
+  assert.ok(rpeRatio(12, 6)! < 0.586);
+  assert.equal(rpeRatio(13, 8), null);
+  assert.equal(rpeRatio(0, 8), null);
+});
+
+test('weightFor: 1RM 대비 무게는 e1rm과 서로 되돌려진다', () => {
+  assert.ok(Math.abs(weightFor(200, 5, 8)! - 162.2) < 1e-9);
+  assert.equal(weightFor(null, 5, 8), null);
+  assert.equal(weightFor(200, 13, 8), null);
+  assert.ok(Math.abs(e1rm(weightFor(140, 3, 8.5), 3, 8.5)! - 140) < 1e-9);
 });
 
 test('e1rm: 계산하지 않는 경우', () => {
@@ -91,7 +117,7 @@ test('운동 기록, 횟수별 PR, 신기록', () => {
   const s2 = session('b', 2000, 'squat', [set(105, 5, 8), set(100, 3, 7)]);
   const hist = exerciseHistory([s2, s1], 'squat');
   assert.deepEqual(hist.map((p) => p.sessionId), ['a', 'b']);
-  assert.equal(hist[1].e1rm, 105 * (1 + 7 / 30));
+  assert.equal(hist[1].e1rm, e1rm(105, 5, 8));
   assert.deepEqual(
     repPRs([s1, s2], 'squat').map((p) => [p.reps, p.weight]),
     [

@@ -113,6 +113,8 @@ export interface Settings {
   restByExercise?: Record<string, number>;
   /** 화면 테마. 'system'은 기기의 화면 모드를 따른다. 예전 설정과 백업에는 없고, 없으면 어두운 테마다 */
   theme?: ThemeSetting;
+  /** 지난번보다 올릴 때 한 번에 더하는 무게(증량 폭). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */
+  weightStep?: number;
 }
 
 export type ThemeSetting = 'system' | 'dark' | 'light';

@@ -59,6 +59,7 @@ function seed(withActive) {
   const st = now - 34 * 60000;
   const active = {
     id: 'act', startedAt: st, endedAt: null, pre: { sleepHours: 7, fatigue: 2, soreness: 2, stress: 2, bodyWeight: 78.4 }, post: null,
+    plan: { targetRpe: 8, block: '', week: '', day: '' },
     exercises: [
       { id: 'e1', exerciseId: 'squat', variation: '로우바', equipment: eq(true), note: '', sets: [
         set('warmup', 60, 5, null, st + 300000, null), set('warmup', 90, 3, null, st + 480000, 180),

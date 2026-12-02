@@ -49,9 +49,11 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/calc.ts`는 React Native를 import하지 않는 순수 함수 모음이라 Node에서 바로 테스트한다. 추정 1RM, 볼륨, 횟수별 PR, 주간 부위별 집계가 여기 있고, 화면은 저장된 값이 아니라 이 함수들의 결과를 그때그때 계산해 보여 준다.
 
+추정 1RM과 1RM 대비 무게는 같은 RPE 표(`RPE_PCT`, 횟수와 RPE에 따른 1RM 대비 %)를 쓴다. `e1rm`은 무게를 표의 비율로 나누고 `weightFor`는 곱하므로 서로 되돌려진다. 통계 탭의 "1RM 대비 무게"가 `weightFor`를 쓴다.
+
 집계 규칙은 `isWorkSet`과 `isEffectiveSet`에 모여 있다. 워밍업 세트와 완료 표시하지 않은 세트는 모든 집계에서 빠지고, 12회를 넘는 세트는 1RM 추정과 PR에서 빠진다. 규칙을 바꾸면 `tests/calc.test.ts`를 함께 고친다.
 
-`src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. `Session.plan`과 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다.
+`src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. 운동 중 다음에 할 세트 아래에 뜨는 추천 무게도 여기서 계산한다. `rpeSuggestion`은 추정 1RM과 세션 목표 RPE로, `overloadSuggestion`은 지난번 같은 순서 세트에 증량 폭(`Settings.weightStep`, 없으면 `weightStepFor`의 기본값)을 더해 구한다. `Session.plan`과 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다.
 
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.
 

@@ -6,7 +6,7 @@ import { setDetails, setSummary } from '../lib/describe';
 import { fmtNum } from '../lib/format';
 import { c, f, r, rpeColor, themed } from '../theme';
 import type { SetEntry, Unit } from '../types';
-import { Icon, Num, NumInput, PrBadge, s } from './ui';
+import { Icon, Num, NumInput, PrBadge, haptic, s } from './ui';
 
 /** 운동 중 화면의 세트 한 줄: 번호, 무게, 횟수, RPE, 완료 표시와 그 아래 보조 문구 */
 export function SetRow(props: {
@@ -18,6 +18,8 @@ export function SetRow(props: {
   isPr: boolean;
   /** 지난 기록의 같은 순서 세트 */
   prevSet: SetEntry | undefined;
+  /** 눌러서 무게 칸에 채울 수 있는 추천 무게. 지금 할 세트에만 넘긴다 */
+  suggestions?: { label: string; weight: number }[];
   onChange: (patch: Partial<SetEntry>) => void;
   onToggleDone: () => void;
   onOpenDetail: () => void;
@@ -91,6 +93,28 @@ export function SetRow(props: {
           <Text style={[s.hint, { flexShrink: 1, color: c.faint }]}>{info.join(' · ')}</Text>
         </View>
       )}
+      {!!props.suggestions?.length && (
+        <View style={[s.row, { marginTop: 6, marginLeft: 42, gap: 6, flexWrap: 'wrap' }]}>
+          {props.suggestions.map((g) => (
+            <Pressable
+              key={g.label}
+              accessibilityRole="button"
+              accessibilityLabel={`${no}번 세트 무게를 ${g.label} ${fmtNum(g.weight)}${u}로`}
+              onPress={() => {
+                haptic('tap');
+                props.onChange({ weight: g.weight });
+              }}
+              style={({ pressed }) => [st.suggest, pressed && { opacity: 0.5 }]}
+            >
+              <Text style={s.hint}>{g.label}</Text>
+              <Text>
+                <Num style={{ fontSize: 22 }}>{fmtNum(g.weight)}</Num>
+                <Text style={s.hint}> {u}</Text>
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -103,6 +127,17 @@ const st = themed(() => ({
   cellTodo: { backgroundColor: c.card },
   cellDone: { backgroundColor: 'transparent' },
   rpeBtn: { width: 58, height: 52, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
+  suggest: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: r.sm,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
   checkBtn: {
     width: 58,
     height: 52,

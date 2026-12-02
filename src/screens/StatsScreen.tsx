@@ -3,7 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
 import { Chip, IconButton, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
 import { FIGURE_MUSCLES, FigureView } from '../data/bodyFigure';
-import { MUSCLE_LABEL } from '../data/exercises';
+import { MUSCLE_LABEL, RPE_VALUES } from '../data/exercises';
 import {
   DAY_MS,
   EFFECTIVE_RPE,
@@ -13,7 +13,9 @@ import {
   isE1rmDeclining,
   muscleStats,
   repPRs,
+  rpeRatio,
   weekStart,
+  weightFor,
 } from '../lib/calc';
 import { fmtMonthDay, fmtNum, fmtShortDate } from '../lib/format';
 import { useStore } from '../store';
@@ -22,6 +24,9 @@ import type { MuscleGroup } from '../types';
 
 const CHART_POINTS = 12;
 const CHART_HEIGHT = 110;
+const TABLE_REPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+// RPE 표처럼 10부터 적는다. 자주 쓰는 높은 RPE가 스크롤 없이 보인다
+const TABLE_RPES = [...RPE_VALUES].reverse();
 const FIGURE_VIEWS: [FigureView, string][] = [
   ['front', '앞'],
   ['back', '뒤'],
@@ -56,6 +61,7 @@ export function StatsScreen() {
     return ids;
   }, [sessions]);
   const [picked, setPicked] = useState<string | null>(null);
+  const [tableRpe, setTableRpe] = useState(8);
   const selected = picked && exerciseIds.includes(picked) ? picked : (exerciseIds[0] ?? null);
 
   const history = useMemo(() => (selected ? exerciseHistory(sessions, selected) : []), [sessions, selected]);
@@ -175,6 +181,36 @@ export function StatsScreen() {
             </View>
           ) : (
             <Text style={[s.sub, { marginTop: 12 }]}>추이 그래프는 기록이 2회 이상 쌓이면 표시됩니다.</Text>
+          )}
+
+          <SectionTitle>1RM 대비 무게</SectionTitle>
+          {latest == null ? (
+            <Text style={s.sub}>추정 1RM이 있어야 계산할 수 있습니다. 12회 이하로 세트를 기록해 보세요.</Text>
+          ) : (
+            <View>
+              <Text style={[s.hint, { marginBottom: 10 }]}>
+                최근 추정 1RM <Num style={{ fontSize: 15, color: c.sub }}>{fmtNum(latest)}</Num>
+                {u}으로 그 횟수를 고른 RPE에 맞춰 할 때의 무게입니다.
+              </Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
+                {TABLE_RPES.map((v) => (
+                  <Chip key={v} label={`@${v}`} active={v === tableRpe} onPress={() => setTableRpe(v)} />
+                ))}
+              </ScrollView>
+              {TABLE_REPS.map((reps) => (
+                <View key={reps} style={[s.row, { alignItems: 'baseline', paddingVertical: 6, borderBottomWidth: 1, borderColor: c.border }]}>
+                  <Text style={{ width: 64 }}>
+                    <Num style={{ fontSize: 22, color: c.sub }}>{reps}</Num>
+                    <Text style={s.hint}> 회</Text>
+                  </Text>
+                  <Text style={{ flex: 1 }}>
+                    <Num style={{ fontSize: 26 }}>{fmtNum(weightFor(latest, reps, tableRpe))}</Num>
+                    <Text style={s.hint}> {u}</Text>
+                  </Text>
+                  <Num style={{ fontSize: 15, color: c.faint }}>{fmtNum(rpeRatio(reps, tableRpe)! * 100)}%</Num>
+                </View>
+              ))}
+            </View>
           )}
 
           <SectionTitle>횟수별 최고 중량</SectionTitle>
