@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BUILTIN_EXERCISES } from './data/exercises';
 import { newId } from './lib/format';
+import { plannedSet } from './lib/plan';
 import * as storage from './lib/storage';
 import type {
   BackupFile,
@@ -10,6 +11,7 @@ import type {
   PostCheck,
   PreCheck,
   Session,
+  SessionPlan,
   SetEntry,
   Settings,
 } from './types';
@@ -25,7 +27,8 @@ interface Store {
   /** 최신순 */
   sessions: Session[];
   active: Session | null;
-  startSession: (pre: PreCheck) => void;
+  /** exercises는 지난 운동에서 복사한 오늘의 계획. 없으면 빈 운동으로 시작한다 */
+  startSession: (pre: PreCheck, plan: SessionPlan, exercises: ExerciseEntry[]) => void;
   updateActive: (fn: (s: Session) => Session) => void;
   finishSession: (post: PostCheck) => string | null;
   discardActive: () => void;
@@ -66,8 +69,8 @@ export function newEntry(exerciseId: string, template?: ExerciseEntry): Exercise
     variation: template?.variation ?? '',
     equipment: template?.equipment ?? { belt: false, sleeves: false, straps: false, wraps: false },
     note: '',
-    // 지난 기록이 있으면 그때의 세트 구성(유형, 무게, 횟수)을 미리 채운다
-    sets: template?.sets.length ? template.sets.map((v) => newSet(v)) : [newSet()],
+    // 지난 기록이 있으면 그때의 세트 구성(유형, 무게, 횟수)을 계획으로 미리 채운다
+    sets: template?.sets.length ? template.sets.map(plannedSet) : [newSet()],
   };
 }
 
@@ -127,8 +130,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startSession = useCallback(
-    (pre: PreCheck) => {
-      writeActive({ id: newId(), startedAt: Date.now(), endedAt: null, pre, post: null, exercises: [] });
+    (pre: PreCheck, plan: SessionPlan, exercises: ExerciseEntry[]) => {
+      writeActive({ id: newId(), startedAt: Date.now(), endedAt: null, pre, post: null, plan, exercises });
     },
     [writeActive],
   );

@@ -35,6 +35,12 @@ export interface SetEntry {
   failed: boolean;
   pain: string;
   note: string;
+  /**
+   * 지난 기록에서 불러올 때 정해진 계획값. 직접 추가한 세트와 예전 기록에는 없다.
+   * 무게와 횟수를 고쳐도 바뀌지 않는다.
+   */
+  plannedWeight?: number | null;
+  plannedReps?: number | null;
 }
 
 export interface Equipment {
@@ -71,12 +77,24 @@ export interface PostCheck {
   note: string;
 }
 
+/** 운동 시작 전에 정하는 오늘의 계획. 자동으로 만들어 주지 않고 직접 적는다 */
+export interface SessionPlan {
+  /** 세션 공통 목표 RPE. 세트별 실제 RPE와는 별개다 */
+  targetRpe: number | null;
+  /** 주기화 메모. 예: 근비대 블록 / 3주차 / 하체 */
+  block: string;
+  week: string;
+  day: string;
+}
+
 export interface Session {
   id: string;
   startedAt: number;
   endedAt: number | null;
   pre: PreCheck;
   post: PostCheck | null;
+  /** 예전 기록과 백업 파일에는 없다 */
+  plan?: SessionPlan;
   exercises: ExerciseEntry[];
 }
 

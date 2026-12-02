@@ -51,6 +51,8 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 집계 규칙은 `isWorkSet`과 `isEffectiveSet`에 모여 있다. 워밍업 세트와 완료 표시하지 않은 세트는 모든 집계에서 빠지고, 12회를 넘는 세트는 1RM 추정과 PR에서 빠진다. 규칙을 바꾸면 `tests/calc.test.ts`를 함께 고친다.
 
+`src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. `Session.plan`과 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다.
+
 무게 단위(kg/lb) 설정은 표시 문자열만 바꾼다. 저장된 숫자는 환산하지 않는다.
 
 ### 웹 호환

@@ -21,6 +21,7 @@ import {
 import { SET_TYPES, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import { bestE1rm, lastEntry, setE1rm } from '../lib/calc';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
+import { entryProgress, isOffPlan } from '../lib/plan';
 import { newEntry, newSet, useStore } from '../store';
 import { c, f, r, rpeColor } from '../theme';
 import type { Equipment, ExerciseEntry, Session, SetEntry } from '../types';
@@ -181,6 +182,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const optionsEntry = active.exercises.find((x) => x.id === optionsFor) ?? null;
 
   const u = settings.unit;
+  const targetRpe = active.plan?.targetRpe ?? null;
   const allSets = active.exercises.flatMap((x) => x.sets);
   const doneCount = allSets.filter((v) => v.done).length;
   const setNo = (t: { entry: ExerciseEntry; set: SetEntry }) => t.entry.sets.indexOf(t.set) + 1;
@@ -203,7 +205,11 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         <IconButton name="chevron-down" label="홈으로" onPress={props.onBack} color={c.text} size={26} />
         <View style={{ alignItems: 'center' }}>
           <Elapsed startedAt={active.startedAt} />
-          <Text style={s.hint}>{allSets.length ? `${doneCount}/${allSets.length}세트 완료` : '운동 시간'}</Text>
+          <Text style={s.hint}>
+            {[allSets.length ? `${doneCount}/${allSets.length}세트 완료` : '운동 시간', targetRpe != null ? `목표 @${targetRpe}` : null]
+              .filter(Boolean)
+              .join(' · ')}
+          </Text>
         </View>
         <Button label="운동 종료" kind="secondary" small onPress={props.onFinish} />
       </View>
@@ -220,7 +226,9 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
           const best = ref?.best ?? null;
           const gear = EQUIPMENT.filter(([k]) => entry.equipment[k]).map(([, label]) => label);
           const tags = [entry.variation, ...gear].filter(Boolean).join(' · ');
+          const progress = entryProgress(entry);
           const history = [
+            `${progress.done}/${progress.total}세트`,
             prev ? `지난 기록 ${fmtShortDate(prev.date)}` : null,
             best != null ? `최고 e1RM ${fmtNum(best)}${u}` : null,
           ].filter(Boolean);
@@ -234,7 +242,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={st.exName}>{name}</Text>
                   <Text style={[s.hint, { marginTop: 2 }]}>
-                    {[tags, history.length ? history.join(' · ') : '첫 기록'].filter(Boolean).join('  |  ')}
+                    {[tags, history.join(' · ') + (prev ? '' : ' · 첫 기록')].filter(Boolean).join('  |  ')}
                   </Text>
                 </View>
                 <IconButton name="ellipsis-horizontal" label={`${name} 옵션`} onPress={() => setOptionsFor(entry.id)} />
@@ -261,6 +269,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                   set.failed ? '실패' : null,
                   set.pain ? `통증: ${set.pain}` : null,
                   set.note || null,
+                  isOffPlan(set) ? `계획 ${fmtNum(set.plannedWeight ?? set.weight)}${u} × ${set.plannedReps ?? set.reps}` : null,
                   !set.done && prevSet
                     ? `이전 ${setSummary(prevSet)}${prevSet.rpe != null ? ` @${prevSet.rpe}` : ''}`
                     : null,
@@ -394,6 +403,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                       <Text style={[s.sub, { flex: 1 }, on && { color: c.text }]} numberOfLines={1}>
                         {desc}
                       </Text>
+                      {v === targetRpe && <Text style={st.targetTag}>목표</Text>}
                     </Pressable>
                   </View>
                 );
@@ -595,4 +605,5 @@ const st = StyleSheet.create({
     borderColor: 'transparent',
   },
   rpeOptNum: { width: 50, fontSize: 28 },
+  targetTag: { color: c.text, fontSize: 11, fontWeight: '800', borderWidth: 1, borderColor: c.sub, borderRadius: 2, paddingHorizontal: 4 },
 });

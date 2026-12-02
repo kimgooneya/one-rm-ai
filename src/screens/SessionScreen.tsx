@@ -4,6 +4,7 @@ import { Button, IconButton, Num, SectionTitle, Stat, Title, confirm, s } from '
 import { SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import { bestE1rm, newE1rmPRs, sessionSetCount, sessionVolume, setE1rm } from '../lib/calc';
 import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime } from '../lib/format';
+import { isOffPlan, planLabel } from '../lib/plan';
 import { useStore } from '../store';
 import { c, f, rpeColor } from '../theme';
 
@@ -32,13 +33,16 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
   if (pre.fatigue != null) condition.push(['피로도', String(pre.fatigue), '/5']);
   if (pre.soreness != null) condition.push(['근육통', String(pre.soreness), '/5']);
   if (pre.stress != null) condition.push(['스트레스', String(pre.stress), '/5']);
+  if (session.plan?.targetRpe != null) condition.push(['목표 RPE', String(session.plan.targetRpe), '/10']);
   const sessionRpe = session.post?.sessionRpe ?? null;
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       <IconButton name="chevron-back" label="뒤로" onPress={props.onBack} color={c.text} size={26} style={{ marginLeft: -10 }} />
       <Title>{fmtDate(session.startedAt)}</Title>
-      <Text style={[s.sub, { marginTop: 2, marginBottom: 20 }]}>{fmtTime(session.startedAt)} 시작</Text>
+      <Text style={[s.sub, { marginTop: 2, marginBottom: 20 }]}>
+        {[`${fmtTime(session.startedAt)} 시작`, planLabel(session.plan) || null].filter(Boolean).join(' · ')}
+      </Text>
 
       <View style={s.row}>
         <Stat
@@ -110,6 +114,7 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
                 set.failed ? '실패' : null,
                 set.pain ? `통증: ${set.pain}` : null,
                 set.note || null,
+                isOffPlan(set) ? `계획 ${fmtNum(set.plannedWeight ?? set.weight)}${u} × ${set.plannedReps ?? set.reps}` : null,
               ].filter(Boolean);
               return (
                 <View key={set.id} style={st.setRow}>
