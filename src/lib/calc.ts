@@ -231,6 +231,31 @@ export function muscleStats(
   return out;
 }
 
+/** 인체 그림의 농도 단계가 시작되는 세트 수 (1단계, 2단계, 3단계) */
+export type LevelSteps = readonly [number, number, number];
+
+/** 한 주의 부위별 유효 세트 수에 쓰는 기준 */
+export const WEEK_LEVEL_STEPS: LevelSteps = [1, 5, 10];
+/** 기록 하나의 부위별 세트 수에 쓰는 기준 */
+export const SESSION_LEVEL_STEPS: LevelSteps = [1, 3, 6];
+
+export type MuscleLevel = 0 | 1 | 2 | 3;
+
+/** 세트 수를 인체 그림의 농도 단계로 바꾼다. 0은 하지 않은 부위 */
+export function muscleLevel(sets: number, steps: LevelSteps): MuscleLevel {
+  let level: MuscleLevel = 0;
+  for (const min of steps) if (sets >= min) level = (level + 1) as MuscleLevel;
+  return level;
+}
+
+/** 기록 하나의 부위별 세트 수와 볼륨 */
+export function sessionMuscleStats(
+  session: Session,
+  exerciseById: (id: string) => Exercise | undefined,
+): Partial<Record<MuscleGroup, MuscleWeekStat>> {
+  return muscleStats([session], exerciseById, session.startedAt, session.startedAt + 1);
+}
+
 /** 최근 3회 세션에서 e1RM이 연속으로 떨어졌는지 */
 export function isE1rmDeclining(history: ExerciseHistoryPoint[]): boolean {
   const vals = history.map((p) => p.e1rm).filter((v): v is number => v != null);

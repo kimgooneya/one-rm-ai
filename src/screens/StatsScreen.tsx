@@ -1,14 +1,31 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { Chip, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
-import { MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises';
-import { EFFECTIVE_RPE, WEEK_MS, exerciseHistory, isE1rmDeclining, muscleStats, repPRs, weekStart } from '../lib/calc';
-import { fmtInt, fmtNum, fmtShortDate } from '../lib/format';
+import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
+import { Chip, IconButton, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
+import { FIGURE_MUSCLES, FigureView } from '../data/bodyFigure';
+import { MUSCLE_LABEL } from '../data/exercises';
+import {
+  DAY_MS,
+  EFFECTIVE_RPE,
+  WEEK_LEVEL_STEPS,
+  WEEK_MS,
+  exerciseHistory,
+  isE1rmDeclining,
+  muscleStats,
+  repPRs,
+  weekStart,
+} from '../lib/calc';
+import { fmtMonthDay, fmtNum, fmtShortDate } from '../lib/format';
 import { useStore } from '../store';
 import { c } from '../theme';
+import type { MuscleGroup } from '../types';
 
 const CHART_POINTS = 12;
 const CHART_HEIGHT = 110;
+const FIGURE_VIEWS: [FigureView, string][] = [
+  ['front', '앞'],
+  ['back', '뒤'],
+];
 
 export function StatsScreen() {
   const { sessions, exerciseById, exerciseName, settings } = useStore();
@@ -16,10 +33,21 @@ export function StatsScreen() {
   const now = useNow(60000);
   const from = weekStart(now);
 
-  const thisWeek = useMemo(() => muscleStats(sessions, exerciseById, from, from + WEEK_MS), [sessions, exerciseById, from]);
-  const lastWeek = useMemo(() => muscleStats(sessions, exerciseById, from - WEEK_MS, from), [sessions, exerciseById, from]);
-  const muscles = MUSCLE_ORDER.filter((m) => thisWeek[m] || lastWeek[m]);
-  const maxSets = Math.max(1, ...muscles.map((m) => Math.max(thisWeek[m]?.effectiveSets ?? 0, lastWeek[m]?.effectiveSets ?? 0)));
+  // 몇 주 전을 보고 있는지. 가장 오래된 기록이 있는 주까지 넘겨 볼 수 있다
+  const [weeksAgo, setWeeksAgo] = useState(0);
+  const oldestWeeksAgo = useMemo(() => {
+    if (sessions.length === 0) return 0;
+    const oldest = Math.min(...sessions.map((x) => x.startedAt));
+    return Math.max(0, Math.round((from - weekStart(oldest)) / WEEK_MS));
+  }, [sessions, from]);
+  const weekFrom = from - weeksAgo * WEEK_MS;
+  const weekName = weeksAgo === 0 ? '이번 주' : weeksAgo === 1 ? '지난주' : '';
+  const weekSets = useMemo(() => {
+    const stats = muscleStats(sessions, exerciseById, weekFrom, weekFrom + WEEK_MS);
+    const out: Partial<Record<MuscleGroup, number>> = {};
+    for (const m of Object.keys(stats) as MuscleGroup[]) out[m] = stats[m]!.effectiveSets;
+    return out;
+  }, [sessions, exerciseById, weekFrom]);
 
   // 기록이 있는 운동을 최근에 한 순서로
   const exerciseIds = useMemo(() => {
@@ -44,36 +72,58 @@ export function StatsScreen() {
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       <Title>통계</Title>
 
-      <SectionTitle>부위별 주간 유효 세트</SectionTitle>
-      <Text style={[s.sub, { marginBottom: 14 }]}>
+      <SectionTitle>부위별 유효 세트</SectionTitle>
+      <View style={[s.row, { gap: 4, marginBottom: 14 }]}>
+        <Text style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>
+          {!!weekName && <Text style={[s.text, { fontWeight: '700' }]}>{weekName}{'  '}</Text>}
+          <Num style={{ fontSize: 20, color: weekName ? c.sub : c.text }}>
+            {fmtMonthDay(weekFrom)} – {fmtMonthDay(weekFrom + WEEK_MS - DAY_MS)}
+          </Num>
+        </Text>
+        <IconButton
+          name="chevron-back"
+          label="이전 주"
+          onPress={() => setWeeksAgo(weeksAgo + 1)}
+          disabled={weeksAgo >= oldestWeeksAgo}
+          style={s.stepBtn}
+          color={c.text}
+          size={18}
+        />
+        <IconButton
+          name="chevron-forward"
+          label="다음 주"
+          onPress={() => setWeeksAgo(weeksAgo - 1)}
+          disabled={weeksAgo <= 0}
+          style={s.stepBtn}
+          color={c.text}
+          size={18}
+        />
+      </View>
+      {/* 왼쪽 열은 앞모습과 앞에서 보이는 부위, 오른쪽 열은 뒷모습과 뒤에서 보이는 부위 */}
+      <View style={[s.row, { gap: 20, alignItems: 'flex-start' }]}>
+        {FIGURE_VIEWS.map(([view, viewLabel]) => (
+          <View key={view} style={{ flex: 1, minWidth: 0 }}>
+            <Text style={s.hint}>{viewLabel}</Text>
+            <View style={{ alignItems: 'center', marginTop: 4, marginBottom: 10 }}>
+              <BodyFigure view={view} sets={weekSets} steps={WEEK_LEVEL_STEPS} height={300} label={`${viewLabel}모습 부위별 유효 세트 그림`} />
+            </View>
+            {FIGURE_MUSCLES[view].map((m) => (
+              <MuscleRow key={m} muscle={m} sets={weekSets[m] ?? 0} steps={WEEK_LEVEL_STEPS} />
+            ))}
+          </View>
+        ))}
+      </View>
+      {(weekSets.other ?? 0) > 0 && (
+        <Text style={[s.hint, { marginTop: 10 }]}>
+          그림에 없는 {MUSCLE_LABEL.other} 부위 <Num style={{ fontSize: 15 }}>{weekSets.other}</Num>세트
+        </Text>
+      )}
+      <View style={{ marginTop: 14 }}>
+        <LevelLegend steps={WEEK_LEVEL_STEPS} />
+      </View>
+      <Text style={[s.hint, { marginTop: 8 }]}>
         RPE {EFFECTIVE_RPE} 이상, 실패, AMRAP 세트만 셉니다. 워밍업은 제외합니다.
       </Text>
-      {muscles.length === 0 ? (
-        <Text style={s.sub}>이번 주와 지난주에 기록이 없습니다.</Text>
-      ) : (
-        <View style={{ gap: 14 }}>
-          {muscles.map((m) => {
-            const cur = thisWeek[m]?.effectiveSets ?? 0;
-            const prev = lastWeek[m]?.effectiveSets ?? 0;
-            return (
-              <View key={m}>
-                <View style={[s.row, { justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 4 }]}>
-                  <Text style={[s.text, { fontWeight: '700' }]}>{MUSCLE_LABEL[m]}</Text>
-                  <Text style={s.hint}>
-                    <Num style={{ fontSize: 22 }}>{cur}</Num> 세트{'   '}지난주 {prev} · {fmtInt(thisWeek[m]?.volume ?? 0)}
-                    {u}
-                  </Text>
-                </View>
-                {/* 뒤쪽 옅은 막대가 지난주, 앞쪽 초크색 막대가 이번 주 */}
-                <View style={{ height: 6, backgroundColor: c.card }}>
-                  <View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${(prev / maxSets) * 100}%`, backgroundColor: c.border }} />
-                  <View style={{ height: 6, width: `${(cur / maxSets) * 100}%`, backgroundColor: c.text }} />
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      )}
 
       <SectionTitle>운동별 기록</SectionTitle>
       {exerciseIds.length === 0 ? (

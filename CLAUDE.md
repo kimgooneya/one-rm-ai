@@ -57,6 +57,10 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 무게 단위(kg/lb) 설정은 표시 문자열만 바꾼다. 저장된 숫자는 환산하지 않는다.
 
+### 인체 그림
+
+운동한 부위는 인체 그림으로 보여 준다. 도형은 `src/data/bodyFigure.ts`에 좌표로 적혀 있고(몸의 왼쪽 절반만 적고 뒤집어 쓴다), `src/components/BodyFigure.tsx`가 `react-native-svg`로 그린다. 부위마다 세트 수를 `calc.ts`의 `muscleLevel`로 농도 단계로 바꿔 칠한다. 통계 탭은 한 주의 유효 세트 수(`WEEK_LEVEL_STEPS`), 기록 상세는 그 기록의 본운동 세트 수(`SESSION_LEVEL_STEPS`)를 쓴다. `MuscleGroup`에 부위를 추가하면 그림의 조각과 `FIGURE_MUSCLES`에도 넣는다(`tests/bodyFigure.test.ts`가 빠진 부위를 잡는다).
+
 ### 웹 호환
 
 실제 기기 없이 동작을 확인할 때 웹 번들을 쓰므로 웹에서도 깨지지 않게 유지한다.

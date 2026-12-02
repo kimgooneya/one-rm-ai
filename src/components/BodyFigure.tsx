@@ -1,0 +1,87 @@
+import React from 'react';
+import { Text, View } from 'react-native';
+import Svg, { Polygon } from 'react-native-svg';
+import { FIGURE_BASE, FIGURE_HEIGHT, FIGURE_PLATES, FIGURE_WIDTH, FigureView } from '../data/bodyFigure';
+import { MUSCLE_LABEL } from '../data/exercises';
+import { LevelSteps, MuscleLevel, muscleLevel } from '../lib/calc';
+import { c } from '../theme';
+import type { MuscleGroup } from '../types';
+import { Num, s } from './ui';
+
+/** 단계별 조각 색. 많이 한 부위일수록 초크가 짙게 묻는다. 0단계는 바탕보다 조금 밝은 철 */
+const LEVEL_COLORS: Record<MuscleLevel, string> = { 0: c.border, 1: c.faint, 2: c.sub, 3: c.text };
+
+function Swatch(props: { level: MuscleLevel }) {
+  return <View style={{ width: 10, height: 10, backgroundColor: LEVEL_COLORS[props.level] }} />;
+}
+
+/** 부위별 세트 수를 초크 농도로 칠한 인체 그림 */
+export function BodyFigure(props: {
+  view: FigureView;
+  sets: Partial<Record<MuscleGroup, number>>;
+  steps: LevelSteps;
+  height: number;
+  label: string;
+}) {
+  return (
+    <Svg
+      width={(props.height * FIGURE_WIDTH) / FIGURE_HEIGHT}
+      height={props.height}
+      viewBox={`0 0 ${FIGURE_WIDTH} ${FIGURE_HEIGHT}`}
+      accessibilityRole="image"
+      accessibilityLabel={props.label}
+    >
+      {FIGURE_BASE.map((points) => (
+        <Polygon key={points} points={points} fill={c.cardAlt} />
+      ))}
+      {FIGURE_PLATES[props.view].map((plate) => (
+        <Polygon
+          key={plate.points}
+          points={plate.points}
+          fill={LEVEL_COLORS[muscleLevel(props.sets[plate.muscle] ?? 0, props.steps)]}
+        />
+      ))}
+    </Svg>
+  );
+}
+
+/** 그림 옆이나 아래에 적는 부위 한 줄. 앞의 네모는 그림에서 그 부위를 칠한 색이다 */
+export function MuscleRow(props: { muscle: MuscleGroup; sets: number; steps: LevelSteps }) {
+  const color = props.sets > 0 ? c.text : c.faint;
+  return (
+    <View
+      accessible
+      accessibilityLabel={`${MUSCLE_LABEL[props.muscle]} ${props.sets}세트`}
+      style={[s.row, { gap: 8, height: 36, borderTopWidth: 1, borderColor: c.border }]}
+    >
+      <Swatch level={muscleLevel(props.sets, props.steps)} />
+      <Text numberOfLines={1} style={[s.text, { flex: 1, minWidth: 0, fontSize: 14, color }]}>
+        {MUSCLE_LABEL[props.muscle]}
+      </Text>
+      <Num style={{ fontSize: 24, color }}>{props.sets}</Num>
+    </View>
+  );
+}
+
+/** 농도 단계와 그 단계에 드는 세트 수 범위 */
+export function LevelLegend(props: { steps: LevelSteps }) {
+  const [a, b, d] = props.steps;
+  const range = (lo: number, hi: number) => (lo === hi ? String(lo) : `${lo}–${hi}`);
+  const items: [MuscleLevel, string][] = [
+    [0, '0'],
+    [1, range(a, b - 1)],
+    [2, range(b, d - 1)],
+    [3, `${d}+`],
+  ];
+  return (
+    <View style={[s.row, { gap: 14 }]}>
+      {items.map(([level, label]) => (
+        <View key={level} style={[s.row, { gap: 5 }]}>
+          <Swatch level={level} />
+          <Num style={{ fontSize: 14, color: c.sub }}>{label}</Num>
+        </View>
+      ))}
+      <Text style={s.hint}>세트</Text>
+    </View>
+  );
+}

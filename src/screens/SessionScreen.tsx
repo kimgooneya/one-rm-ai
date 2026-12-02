@@ -1,16 +1,26 @@
 import React from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
 import { Button, IconButton, Num, PrBadge, SectionTitle, Stat, Title, confirm, s } from '../components/ui';
-import { SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
-import { bestE1rm, newE1rmPRs, sessionSetCount, sessionVolume, setE1rm } from '../lib/calc';
+import { MUSCLE_ORDER, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
+import {
+  SESSION_LEVEL_STEPS,
+  bestE1rm,
+  newE1rmPRs,
+  sessionMuscleStats,
+  sessionSetCount,
+  sessionVolume,
+  setE1rm,
+} from '../lib/calc';
 import { entryTags, setDetails } from '../lib/describe';
 import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime } from '../lib/format';
 import { planLabel } from '../lib/plan';
 import { useStore } from '../store';
 import { c, f, rpeColor } from '../theme';
+import type { MuscleGroup } from '../types';
 
 export function SessionScreen(props: { id: string; onBack: () => void }) {
-  const { sessions, exerciseName, settings, deleteSession } = useStore();
+  const { sessions, exerciseById, exerciseName, settings, deleteSession } = useStore();
   const session = sessions.find((x) => x.id === props.id);
   if (!session) {
     return (
@@ -36,6 +46,11 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
   if (pre.stress != null) condition.push(['스트레스', String(pre.stress), '/5']);
   if (session.plan?.targetRpe != null) condition.push(['목표 RPE', String(session.plan.targetRpe), '/10']);
   const sessionRpe = session.post?.sessionRpe ?? null;
+  // 부위별 본운동 세트 수. 많이 한 부위부터 적는다
+  const muscleStat = sessionMuscleStats(session, exerciseById);
+  const muscleSets: Partial<Record<MuscleGroup, number>> = {};
+  for (const m of MUSCLE_ORDER) if (muscleStat[m]?.sets) muscleSets[m] = muscleStat[m]!.sets;
+  const trained = MUSCLE_ORDER.filter((m) => muscleSets[m]).sort((a, b) => muscleSets[b]! - muscleSets[a]!);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
@@ -74,6 +89,25 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
         </View>
       </View>
       {!!session.post?.note && <Text style={[s.text, { marginTop: 14, lineHeight: 22 }]}>{session.post.note}</Text>}
+
+      {trained.length > 0 && (
+        <View>
+          <SectionTitle>운동한 부위</SectionTitle>
+          <View style={[s.row, { gap: 12, alignItems: 'flex-start' }]}>
+            <BodyFigure view="front" sets={muscleSets} steps={SESSION_LEVEL_STEPS} height={190} label="앞모습 운동한 부위 그림" />
+            <BodyFigure view="back" sets={muscleSets} steps={SESSION_LEVEL_STEPS} height={190} label="뒷모습 운동한 부위 그림" />
+            <View style={{ flex: 1, minWidth: 0, marginLeft: 4, borderBottomWidth: 1, borderColor: c.border }}>
+              {trained.map((m) => (
+                <MuscleRow key={m} muscle={m} sets={muscleSets[m]!} steps={SESSION_LEVEL_STEPS} />
+              ))}
+            </View>
+          </View>
+          <View style={[s.row, { gap: 14, marginTop: 12 }]}>
+            <LevelLegend steps={SESSION_LEVEL_STEPS} />
+            <Text style={s.hint}>워밍업 제외</Text>
+          </View>
+        </View>
+      )}
 
       {session.exercises.map((entry) => {
         const allTimeBest = bestE1rm(sessions, entry.exerciseId);
