@@ -3,7 +3,9 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { EQUIPMENT, RPE_OPTIONS, SET_TYPES, SET_TYPE_LABEL } from '../data/exercises';
 import { c, r, rpeColor } from '../theme';
 import type { ExerciseEntry, SetEntry } from '../types';
-import { Button, Chip, Label, Num, Sheet, TextField, s } from './ui';
+import { fmtDuration } from '../lib/format';
+import { REST_STEP } from '../lib/rest';
+import { Button, Chip, Label, Num, Sheet, Stepper, TextField, s } from './ui';
 
 /** 운동 중 화면에서 여는 시트 세 가지. 대상이 null이면 닫힌 상태다 */
 
@@ -114,10 +116,13 @@ export function SetDetailSheet(props: {
   );
 }
 
-/** 운동의 변형, 사용 장비, 메모를 고치거나 운동을 지운다 */
+/** 운동의 휴식 시간, 변형, 사용 장비, 메모를 고치거나 운동을 지운다 */
 export function EntryOptionsSheet(props: {
   entry: ExerciseEntry | null;
   title: string;
+  /** 이 운동의 휴식 시간(초) */
+  restTarget: number;
+  onRestTarget: (sec: number) => void;
   onChange: (fn: (x: ExerciseEntry) => ExerciseEntry) => void;
   onDelete: () => void;
   onClose: () => void;
@@ -127,6 +132,22 @@ export function EntryOptionsSheet(props: {
     <Sheet visible={!!entry} onClose={props.onClose} title={props.title}>
       {entry && (
         <View style={{ gap: 14 }}>
+          <View>
+            <Label>휴식 시간</Label>
+            <View style={{ alignSelf: 'flex-start' }}>
+              <Stepper
+                label="휴식 시간"
+                step="30초"
+                value={fmtDuration(props.restTarget)}
+                onMinus={() => props.onRestTarget(props.restTarget - REST_STEP)}
+                onPlus={() => props.onRestTarget(props.restTarget + REST_STEP)}
+              />
+            </View>
+            <Text style={[s.sub, { marginTop: 6 }]}>
+              이 운동의 세트를 끝내면 이 시간에서 줄어드는 타이머가 뜨고, 0:00이 되면 알람이 울립니다. 다음에 이 운동을 할 때도
+              그대로 씁니다.
+            </Text>
+          </View>
           <View>
             <Label>변형 (바 위치, 스탠스, 그립, 정지 여부 등)</Label>
             <TextField

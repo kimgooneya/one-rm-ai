@@ -234,16 +234,45 @@ export function IconButton(props: {
   );
 }
 
-/** −/+ 버튼으로 값을 바꾸는 칸. caption은 숫자 앞에 붙는 한글 이름 */
-export function Stepper(props: { label: string; caption?: string; value: string; onMinus: () => void; onPlus: () => void }) {
+/**
+ * −/+ 버튼으로 값을 바꾸는 칸. caption은 숫자 앞에 붙는 한글 이름.
+ * step을 주면 버튼에 "−30초", "+30초"처럼 한 번에 바뀌는 양을 적는다.
+ */
+export function Stepper(props: {
+  label: string;
+  caption?: string;
+  value: string;
+  onMinus: () => void;
+  onPlus: () => void;
+  step?: string;
+  /** 가로를 꽉 채우고 버튼을 양 끝에 둔다 */
+  fill?: boolean;
+}) {
+  const btn = (sign: '−' | '+', name: IconName, label: string, onPress: () => void) =>
+    props.step ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        onPress={onPress}
+        hitSlop={6}
+        style={({ pressed }) => [s.stepTextBtn, pressed && { opacity: 0.5 }]}
+      >
+        <Text style={s.stepBtnText}>
+          {sign}
+          {props.step}
+        </Text>
+      </Pressable>
+    ) : (
+      <IconButton name={name} label={label} onPress={onPress} style={s.stepBtn} color={c.text} size={18} />
+    );
   return (
     <View style={[s.row, { gap: 4 }]}>
-      <IconButton name="remove" label={`${props.label} 줄이기`} onPress={props.onMinus} style={s.stepBtn} color={c.text} size={18} />
-      <Text style={s.stepText}>
+      {btn('−', 'remove', `${props.label} 줄이기`, props.onMinus)}
+      <Text style={[s.stepText, props.fill && { flex: 1, minWidth: 0 }]}>
         {props.caption ? `${props.caption} ` : ''}
         <Num style={{ fontSize: 22 }}>{props.value}</Num>
       </Text>
-      <IconButton name="add" label={`${props.label} 늘리기`} onPress={props.onPlus} style={s.stepBtn} color={c.text} size={18} />
+      {btn('+', 'add', `${props.label} 늘리기`, props.onPlus)}
     </View>
   );
 }
@@ -360,6 +389,8 @@ export const s = StyleSheet.create({
   statUnit: { color: c.sub, fontSize: 13, fontWeight: '700' },
   iconBtn: { width: 40, height: 40, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
   stepBtn: { width: 38, height: 38, backgroundColor: c.cardAlt },
+  stepTextBtn: { minHeight: 44, paddingHorizontal: 14, borderRadius: r.sm, justifyContent: 'center', backgroundColor: c.cardAlt },
+  stepBtnText: { color: c.text, fontSize: 15, fontWeight: '800' },
   stepText: { color: c.sub, fontSize: 13, fontWeight: '700', minWidth: 84, textAlign: 'center' },
   chip: {
     paddingHorizontal: 14,

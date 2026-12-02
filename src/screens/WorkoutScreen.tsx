@@ -4,82 +4,114 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-n
 import { ExercisePicker } from '../components/ExercisePicker';
 import { SetRow } from '../components/SetRow';
 import { EntryOptionsSheet, RpeSheet, SetDetailSheet } from '../components/WorkoutSheets';
-import { Button, IconButton, Num, Stepper, confirm, haptic, s, useNow } from '../components/ui';
+import { Button, IconButton, Num, Sheet, Stepper, confirm, haptic, s, useNow } from '../components/ui';
 import { bestE1rm, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
+import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
 import { entryProgress } from '../lib/plan';
+import { REST_STEP, restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
+import { setInAppAlarm } from '../lib/restNotification';
 import { newEntry, newSet, useStore } from '../store';
 import { c } from '../theme';
 import type { ExerciseEntry, Session, SetEntry } from '../types';
 
-const REST_STEP = 30;
-const REST_MIN = 30;
-const REST_MAX = 900;
-
 type SetRef = { entryId: string; setId: string };
-
-function lastCompletedAt(session: Session): number | null {
-  let last: number | null = null;
-  for (const x of session.exercises) {
-    for (const st of x.sets) {
-      if (st.completedAt != null && (last == null || st.completedAt > last)) last = st.completedAt;
-    }
-  }
-  return last;
-}
 
 function Elapsed({ startedAt }: { startedAt: number }) {
   const now = useNow(1000);
   return <Num style={st.timer}>{fmtDuration((now - startedAt) / 1000)}</Num>;
 }
 
-/** 마지막 세트를 끝낸 뒤 흐른 휴식 시간을 목표 시간과 함께 보여 주는 하단 막대 */
-function RestBar({ session, next }: { session: Session; next: string | null }) {
-  const { settings, setSettings } = useStore();
+/**
+ * 세트를 끝내면 뜨는 휴식 타이머 창. 그 운동의 휴식 시간에서 0:00까지 줄어들고, 0:00이 되면 알람이 울린다.
+ * "휴식 중지"를 누르면 타이머를 끝낸다. 창만 닫으면 타이머는 계속 흐르고, 머리줄 아래 한 줄로 남아 다시 열 수 있다.
+ * blocked는 다른 창(RPE 선택 등)이 떠 있는 동안이다. 창 두 개를 겹쳐 띄우지 않으려고 그동안은 기다린다.
+ */
+function RestTimer(props: { session: Session; next: string | null; blocked: boolean; onStop: () => void }) {
+  const { settings, setSettings, exerciseName } = useStore();
   const now = useNow(1000);
-  const last = lastCompletedAt(session);
-  const target = settings.restTargetSec;
-  const elapsed = last == null ? 0 : Math.max(0, (now - last) / 1000);
-  const reached = last != null && elapsed >= target;
-  // 목표 시간을 넘기는 순간 한 번 진동으로 알린다
+  const rest = restState(props.session, now);
+  const total = restTargetFor(settings, rest.exerciseId);
+  const reached = rest.running && rest.elapsedSec >= total;
+  const [closed, setClosed] = useState(false);
+  // 세트를 새로 끝내 휴식이 다시 시작되면 창을 다시 띄운다
+  useEffect(() => setClosed(false), [rest.since]);
+  // 이 화면이 떠 있는 동안에는 여기서 직접 소리를 내고, 예약해 둔 알림은 띄우지 않는다
+  useEffect(() => {
+    prepareRestAlarm();
+    setInAppAlarm(true);
+    return () => setInAppAlarm(false);
+  }, []);
+  // 0:00이 되는 순간 한 번 알람과 진동으로 알리고, 닫아 둔 창도 다시 띄운다.
+  // 다른 앱에 있다가 한참 뒤에 돌아온 경우는 이미 알림이 울렸으므로 다시 울리지 않는다
   const wasReached = useRef(reached);
   useEffect(() => {
-    if (reached && !wasReached.current) haptic('success');
+    if (reached && !wasReached.current && rest.elapsedSec - total < 3) {
+      playRestAlarm();
+      haptic('success');
+      setClosed(false);
+    }
     wasReached.current = reached;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reached]);
-  if (last == null) return null;
+  if (!rest.running || rest.exerciseId == null) return null;
 
-  const setTarget = (v: number) =>
-    setSettings({ ...settings, restTargetSec: Math.min(REST_MAX, Math.max(REST_MIN, v)) });
-  // 쉬는 동안은 초크색, 목표를 넘기면 달아오른 색
+  const exerciseId = rest.exerciseId;
+  const name = exerciseName(exerciseId);
+  const setTotal = (v: number) => setSettings(withRestTarget(settings, exerciseId, v));
+  const remaining = Math.max(0, Math.ceil(total - rest.elapsedSec));
+  const over = Math.max(0, Math.floor(rest.elapsedSec - total));
+  // 쉬는 동안은 초크색, 시간이 다 되면 달아오른 색
   const color = reached ? c.heat : c.text;
+  const status = reached ? '휴식 끝' : '휴식 중';
   return (
-    <View style={st.rest}>
-      <View style={st.restTrack}>
-        <View style={{ width: `${Math.min(100, (elapsed / target) * 100)}%`, height: 3, backgroundColor: color }} />
-      </View>
-      <View style={[s.row, { justifyContent: 'space-between', paddingHorizontal: 16, paddingTop: 6 }]}>
-        <View style={[s.row, { gap: 10, alignItems: 'baseline' }]}>
-          <Num bold style={[st.restTime, { color }]}>
-            {fmtDuration(elapsed)}
+    <>
+      {closed && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="휴식 타이머 열기"
+          onPress={() => setClosed(false)}
+          style={st.restStrip}
+        >
+          <Text style={[st.restStatus, { color: reached ? c.heat : c.sub }]}>{status}</Text>
+          <Num bold style={{ fontSize: 24, color, flex: 1 }}>
+            {fmtDuration(remaining)}
           </Num>
-          <Text style={{ color: reached ? c.heat : c.sub, fontSize: 13, fontWeight: '800' }}>
-            {reached ? '휴식 끝' : '휴식 중'}
+          <Text style={s.hint}>타이머 열기</Text>
+        </Pressable>
+      )}
+      <Sheet visible={!closed && !props.blocked} onClose={() => setClosed(true)} title={`${status} · ${name}`}>
+        <View style={[s.row, { gap: 12, alignItems: 'baseline' }]}>
+          <Num bold style={[st.restTime, { color }]}>
+            {fmtDuration(remaining)}
+          </Num>
+          <Text style={[st.restStatus, { color: reached ? c.heat : c.sub }]}>
+            {reached ? `${fmtDuration(over)} 지남` : '남음'}
           </Text>
         </View>
-        <Stepper
-          label="휴식 목표"
-          caption="목표"
-          value={fmtDuration(target)}
-          onMinus={() => setTarget(target - REST_STEP)}
-          onPlus={() => setTarget(target + REST_STEP)}
-        />
-      </View>
-      <Text style={[s.hint, { paddingHorizontal: 16, paddingBottom: 10 }]} numberOfLines={1}>
-        {next ?? '남은 세트가 없습니다'}
-      </Text>
-    </View>
+        {/* 남은 만큼 줄어드는 막대 */}
+        <View style={st.restTrack}>
+          <View style={{ width: `${(remaining / total) * 100}%`, height: 4, backgroundColor: color }} />
+        </View>
+        <View style={{ marginTop: 18 }}>
+          <Stepper
+            label="휴식 시간"
+            caption="휴식 시간"
+            value={fmtDuration(total)}
+            step="30초"
+            fill
+            onMinus={() => setTotal(total - REST_STEP)}
+            onPlus={() => setTotal(total + REST_STEP)}
+          />
+          <Text style={[s.hint, { marginTop: 8 }]}>바꾼 시간은 다음 {name} 휴식에도 그대로 씁니다.</Text>
+        </View>
+        <Text style={[s.sub, { marginTop: 18 }]} numberOfLines={1}>
+          {props.next ?? '남은 세트가 없습니다'}
+        </Text>
+        <Button label="휴식 중지" large style={{ marginTop: 10 }} onPress={props.onStop} />
+      </Sheet>
+    </>
   );
 }
 
@@ -92,7 +124,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       deactivateKeepAwake('workout').catch(() => {});
     };
   }, []);
-  const { active, updateActive, discardActive, exerciseName, sessions, settings } = useStore();
+  const { active, updateActive, discardActive, exerciseName, sessions, settings, setSettings } = useStore();
   const [picker, setPicker] = useState(false);
   const [rpeFor, setRpeFor] = useState<SetRef | null>(null);
   const [detailFor, setDetailFor] = useState<SetRef | null>(null);
@@ -122,15 +154,16 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       return;
     }
     const now = Date.now();
-    const last = lastCompletedAt(active);
-    patchSet(entryId, set.id, {
-      done: true,
-      completedAt: now,
-      restSec: last == null ? null : Math.round((now - last) / 1000),
-    });
+    patchSet(entryId, set.id, { done: true, completedAt: now, restSec: restSecBefore(active, now) });
     haptic('tap');
     // 본운동 세트는 완료하면서 바로 RPE를 고르게 한다
     if (set.rpe == null && set.type !== 'warmup') setRpeFor({ entryId, setId: set.id });
+  };
+
+  // 휴식을 끝낸다. 휴식 타이머는 다음 세트를 완료할 때 다시 시작한다
+  const stopRest = () => {
+    updateActive((ses) => ({ ...ses, restStoppedAt: Date.now() }));
+    haptic('tap');
   };
 
   const addExercise = (exerciseId: string) => {
@@ -183,6 +216,13 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         </View>
         <Button label="운동 종료" kind="secondary" small onPress={props.onFinish} />
       </View>
+
+      <RestTimer
+        session={active}
+        next={next}
+        blocked={picker || !!rpeTarget || !!detailTarget || !!optionsEntry}
+        onStop={stopRest}
+      />
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
         {active.exercises.length === 0 && (
@@ -274,8 +314,6 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         </Pressable>
       </ScrollView>
 
-      <RestBar session={active} next={next} />
-
       <ExercisePicker visible={picker} onClose={() => setPicker(false)} onPick={addExercise} />
 
       <RpeSheet
@@ -306,6 +344,8 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       <EntryOptionsSheet
         entry={optionsEntry}
         title={optionsEntry ? exerciseName(optionsEntry.exerciseId) : ''}
+        restTarget={restTargetFor(settings, optionsEntry?.exerciseId ?? null)}
+        onRestTarget={(sec) => optionsEntry && setSettings(withRestTarget(settings, optionsEntry.exerciseId, sec))}
         onChange={(fn) => optionsEntry && patchEntry(optionsEntry.id, fn)}
         onDelete={() => {
           if (!optionsEntry) return;
@@ -332,7 +372,17 @@ const st = StyleSheet.create({
   },
   timer: { fontSize: 30, lineHeight: 32 },
   colHead: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'center' },
-  rest: { backgroundColor: c.bg },
-  restTrack: { height: 3, backgroundColor: c.border },
-  restTime: { fontSize: 46, lineHeight: 48 },
+  restStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderColor: c.border,
+    backgroundColor: c.bg,
+  },
+  restStatus: { fontSize: 13, fontWeight: '800' },
+  restTrack: { height: 4, backgroundColor: c.border, marginTop: 4 },
+  restTime: { fontSize: 96, lineHeight: 98 },
 });

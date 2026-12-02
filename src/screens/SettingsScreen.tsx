@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { Button, Chip, SectionTitle, Stepper, Title, confirm, notify, s } from '../components/ui';
 import { exportBackup, pickBackup } from '../lib/backup';
 import { fmtDuration } from '../lib/format';
+import { REST_STEP, withDefaultRestTarget } from '../lib/rest';
 import { useStore } from '../store';
 
 export function SettingsScreen() {
@@ -44,16 +45,19 @@ export function SettingsScreen() {
         ))}
       </View>
 
-      <SectionTitle>휴식 목표 시간</SectionTitle>
+      <SectionTitle>기본 휴식 시간</SectionTitle>
       <Text style={[s.sub, { marginBottom: 12 }]}>
-        세트를 완료한 뒤 이 시간이 지나면 휴식 타이머 색이 바뀌고 진동으로 알립니다. 운동 중에도 바꿀 수 있습니다.
+        세트를 완료하면 이 시간에서 줄어드는 휴식 타이머가 뜨고, 0:00이 되면 알람이 울립니다. 다른 앱을 보고 있거나 화면이
+        꺼져 있으면 알림으로 알려 줍니다. 운동마다 다르게 하려면 휴식 타이머나 운동 옵션에서 30초씩 늘리거나 줄입니다. 따로
+        바꾸지 않은 운동은 이 시간을 씁니다.
       </Text>
       <View style={{ alignSelf: 'flex-start' }}>
         <Stepper
-          label="휴식 목표"
+          label="기본 휴식 시간"
+          step="30초"
           value={fmtDuration(settings.restTargetSec)}
-          onMinus={() => setSettings({ ...settings, restTargetSec: Math.max(30, settings.restTargetSec - 30) })}
-          onPlus={() => setSettings({ ...settings, restTargetSec: Math.min(900, settings.restTargetSec + 30) })}
+          onMinus={() => setSettings(withDefaultRestTarget(settings, settings.restTargetSec - REST_STEP))}
+          onPlus={() => setSettings(withDefaultRestTarget(settings, settings.restTargetSec + REST_STEP))}
         />
       </View>
 

@@ -151,7 +151,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const exercises = cur.exercises
         .map((x) => ({ ...x, sets: x.sets.filter((s) => s.done) }))
         .filter((x) => x.sets.length > 0);
-      const done: Session = { ...cur, exercises, endedAt: Date.now(), post };
+      // 휴식 타이머 상태는 진행 중에만 쓰므로 기록에는 남기지 않는다
+      const { restStoppedAt: _rest, ...kept } = cur;
+      const done: Session = { ...kept, exercises, endedAt: Date.now(), post };
       const next = [done, ...sessionsRef.current].sort(byNewest);
       sessionsRef.current = next;
       setSessions(next);

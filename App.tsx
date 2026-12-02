@@ -15,6 +15,9 @@ import { StatsScreen } from './src/screens/StatsScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
 import { Icon, IconName, Num, useNow } from './src/components/ui';
 import { fmtDuration } from './src/lib/format';
+import { restEndsAt, restState, restTargetFor } from './src/lib/rest';
+import { syncRestActivity } from './src/lib/restActivity';
+import { scheduleRestNotification } from './src/lib/restNotification';
 import { StoreProvider, useStore } from './src/store';
 import { c } from './src/theme';
 
@@ -49,7 +52,7 @@ function ActiveBar({ startedAt, onPress }: { startedAt: number; onPress: () => v
 }
 
 function Root() {
-  const { ready, active } = useStore();
+  const { ready, active, settings, exerciseName } = useStore();
   // 숫자 전용 글꼴. 불러오지 못해도 시스템 글꼴로 계속 쓸 수 있게 오류는 막지 않는다
   const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
   const [tab, setTab] = useState<Tab>('home');
@@ -69,6 +72,22 @@ function Root() {
     });
     return () => sub.remove();
   }, [route.name, tab]);
+
+  // 휴식이 끝나는 시각에 로컬 알림을 예약해 둔다. 다른 앱을 보거나 화면이 잠겨 있어도 울리게 하려는 것이다.
+  // 같은 시각까지 줄어드는 실시간 현황(다이내믹 아일랜드, 잠금 화면)도 함께 띄운다.
+  // 세트를 완료하거나 휴식 시간을 바꾸면 다시 맞추고, 휴식 중지를 누르거나 운동을 끝내면 거둔다
+  const restEnd = restEndsAt(active, settings);
+  useEffect(() => {
+    if (!ready) return;
+    const rest = active ? restState(active, 0) : null;
+    const id = rest?.exerciseId ?? null;
+    const detail = `휴식 ${fmtDuration(restTargetFor(settings, id))}`;
+    scheduleRestNotification(restEnd, id ? `${exerciseName(id)} · ${detail}` : '');
+    syncRestActivity(
+      restEnd != null && rest?.since != null && id ? { startedAt: rest.since, endsAt: restEnd, name: exerciseName(id), detail } : null,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, restEnd]);
 
   if (!ready || (!fontsLoaded && !fontError)) {
     return (
