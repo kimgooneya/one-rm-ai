@@ -19,7 +19,7 @@ if (!dist || !out) {
 }
 fs.mkdirSync(out, { recursive: true });
 
-const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.png': 'image/png' };
+const TYPES = { '.html': 'text/html', '.js': 'application/javascript', '.ico': 'image/x-icon', '.json': 'application/json', '.ttf': 'font/ttf', '.png': 'image/png', '.wav': 'audio/wav' };
 const server = http.createServer((req, res) => {
   let p = path.join(dist, decodeURIComponent(req.url.split('?')[0]));
   if (!p.startsWith(dist) || !fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(dist, 'index.html');
@@ -125,13 +125,18 @@ async function launch() {
   });
   await step('운동 기록', async () => {
     await tap(page, '이어서 기록');
-    await shot(page, '03-workout');
+    // 쉬는 중이므로 휴식 타이머 창이 떠 있다
+    await shot(page, '03-rest-timer');
+    await closeSheet(page);
+    await shot(page, '03b-workout');
   });
   await step('RPE 선택', async () => {
     await tap(page, '5번 세트 완료');
     await shot(page, '04-rpe-sheet');
     await tap(page, 'RPE 8');
-    await shot(page, '05-workout-after-set');
+    await shot(page, '05-rest-timer-after-set');
+    await tap(page, '휴식 중지');
+    await shot(page, '05b-workout-after-rest');
   });
   await step('세트 상세', async () => {
     await page.getByLabel(/^5번 세트 상세/).first().click({ timeout: 5000 });

@@ -95,6 +95,11 @@ export interface Session {
   post: PostCheck | null;
   /** 예전 기록과 백업 파일에는 없다 */
   plan?: SessionPlan;
+  /**
+   * 진행 중인 운동에서 "휴식 중지"를 눌러 휴식 타이머를 멈춘 시각.
+   * 그 뒤에 세트를 완료하면 타이머가 다시 흐른다. 저장이 끝난 기록에는 없다.
+   */
+  restStoppedAt?: number | null;
   exercises: ExerciseEntry[];
 }
 
@@ -102,8 +107,10 @@ export type Unit = 'kg' | 'lb';
 
 export interface Settings {
   unit: Unit;
-  /** 휴식 타이머의 목표 시간(초) */
+  /** 휴식 타이머의 기본 시간(초) */
   restTargetSec: number;
+  /** 운동(exerciseId)마다 따로 정한 휴식 시간(초). 여기 없는 운동은 기본값을 쓴다. 예전 설정과 백업에는 없다 */
+  restByExercise?: Record<string, number>;
 }
 
 export interface BackupFile {
