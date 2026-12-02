@@ -1,5 +1,6 @@
 import { newId } from './format';
-import type { ExerciseEntry, Session, SessionPlan, SetEntry } from '../types';
+import { weightFor } from './calc';
+import type { ExerciseEntry, Session, SessionPlan, SetEntry, Settings, Unit } from '../types';
 
 /**
  * 계획과 수행을 구분하는 순수 함수 모음. React Native를 import하지 않는다.
@@ -82,4 +83,37 @@ export function isSameWeekdayLastWeek(ts: number, now: number): boolean {
 export function planLabel(plan: SessionPlan | undefined): string {
   if (!plan) return '';
   return [plan.block, plan.week, plan.day].map((v) => v.trim()).filter(Boolean).join(' / ');
+}
+
+/** 설정에서 고를 수 있는 증량 폭 */
+export const WEIGHT_STEPS: Record<Unit, number[]> = { kg: [1, 1.25, 2.5, 5, 10], lb: [2.5, 5, 10, 20] };
+const DEFAULT_WEIGHT_STEP: Record<Unit, number> = { kg: 2.5, lb: 5 };
+
+/** 증량 폭. 정하지 않았으면 단위별 기본값(2.5kg, 5lb) */
+export function weightStepFor(settings: Settings): number {
+  return settings.weightStep ?? DEFAULT_WEIGHT_STEP[settings.unit];
+}
+
+/** 원판으로 맞출 수 있는 무게(2.5kg, 5lb 단위)로 반올림한다 */
+export function roundLoad(weight: number, unit: Unit): number {
+  const plate = DEFAULT_WEIGHT_STEP[unit];
+  return Math.round(weight / plate) * plate;
+}
+
+/** 추정 1RM으로 그 횟수를 목표 RPE에 맞춰 할 때의 추천 무게. 계산할 수 없으면 null */
+export function rpeSuggestion(oneRm: number | null, reps: number | null, targetRpe: number | null, unit: Unit): number | null {
+  if (targetRpe == null) return null;
+  const w = weightFor(oneRm, reps, targetRpe);
+  return w == null ? null : roundLoad(w, unit);
+}
+
+/**
+ * 지난번 같은 순서 세트를 기준으로 한 추천 무게(점진적 과부하).
+ * 지난번에 실패하지 않고 계획한 횟수를 채웠으면 증량 폭만큼 올리고, 아니면 같은 무게를 다시 한다.
+ * 계획값이 없는 세트는 채운 것으로 본다.
+ */
+export function overloadSuggestion(prev: SetEntry | undefined, step: number): { weight: number; raised: boolean } | null {
+  if (!prev || !prev.done || prev.type === 'warmup' || prev.weight == null || prev.weight <= 0) return null;
+  const hit = !prev.failed && (prev.plannedReps == null || (prev.reps ?? 0) >= prev.plannedReps);
+  return { weight: hit ? prev.weight + step : prev.weight, raised: hit };
 }

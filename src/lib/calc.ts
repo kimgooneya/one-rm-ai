@@ -7,16 +7,37 @@ const MAX_E1RM_REPS = 12;
 export const EFFECTIVE_RPE = 7;
 
 /**
- * RPE를 반영한 추정 1RM (Epley).
- * 실패까지 가능한 횟수 = 수행 횟수 + (10 - RPE). RPE가 없으면 10으로 본다.
- * 12회를 넘는 세트는 추정 오차가 커서 계산하지 않는다.
+ * 횟수와 RPE에 따른 1RM 대비 무게(%) 표. 사용자가 준 RPE 표(1~12회, RPE 6.5~10)를 옮긴 것이다.
+ * 표의 값은 "실패까지 가능한 횟수 = 횟수 + (10 - RPE)"가 같으면 같으므로 0.5회 간격의 한 줄로 적는다.
+ * 첫 값이 1회 RPE 10이다. 마지막 값(12회 RPE 6)은 표에 없어 같은 간격으로 이어 붙였다.
  */
-export function e1rm(weight: number | null, reps: number | null, rpe: number | null): number | null {
-  if (weight == null || reps == null || weight <= 0 || reps < 1 || reps > MAX_E1RM_REPS) return null;
+const RPE_PCT = [
+  100, 97.8, 95.5, 93.9, 92.2, 90.7, 89.2, 87.8, 86.3, 85.0, 83.7, 82.4, 81.1, 79.9, 78.6, 77.4, 76.2, 75.1, 73.9,
+  72.3, 70.7, 69.4, 68.0, 66.7, 65.3, 64.0, 62.6, 61.3, 59.9, 58.6, 57.3,
+];
+
+/**
+ * 그 횟수를 그 RPE로 할 때의 무게가 1RM의 몇 배인지 (0~1). RPE가 없으면 10으로 본다.
+ * 12회를 넘으면 추정 오차가 커서 계산하지 않는다.
+ */
+export function rpeRatio(reps: number | null, rpe: number | null): number | null {
+  if (reps == null || !Number.isInteger(reps) || reps < 1 || reps > MAX_E1RM_REPS) return null;
   const effort = rpe == null ? 10 : Math.min(10, Math.max(6, rpe));
-  const repsToFailure = reps + (10 - effort);
-  if (repsToFailure <= 1) return weight;
-  return weight * (1 + repsToFailure / 30);
+  return RPE_PCT[Math.round((reps - 1 + 10 - effort) * 2)] / 100;
+}
+
+/** RPE를 반영한 추정 1RM. 무게를 RPE 표의 비율로 나눈다 */
+export function e1rm(weight: number | null, reps: number | null, rpe: number | null): number | null {
+  const ratio = rpeRatio(reps, rpe);
+  if (weight == null || weight <= 0 || ratio == null) return null;
+  return weight / ratio;
+}
+
+/** 1RM이 oneRm일 때 그 횟수를 그 RPE로 할 무게 */
+export function weightFor(oneRm: number | null, reps: number | null, rpe: number | null): number | null {
+  const ratio = rpeRatio(reps, rpe);
+  if (oneRm == null || oneRm <= 0 || ratio == null) return null;
+  return oneRm * ratio;
 }
 
 /** 완료된 본운동 세트(워밍업 제외)인지 */

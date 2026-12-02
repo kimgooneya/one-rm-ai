@@ -5,11 +5,11 @@ import { ExercisePicker } from '../components/ExercisePicker';
 import { SetRow } from '../components/SetRow';
 import { EntryOptionsSheet, RpeSheet, SetDetailSheet } from '../components/WorkoutSheets';
 import { Button, IconButton, Num, Sheet, Stepper, confirm, haptic, s, useNow } from '../components/ui';
-import { bestE1rm, lastEntry, setE1rm } from '../lib/calc';
+import { exerciseHistory, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { entryProgress } from '../lib/plan';
+import { entryProgress, overloadSuggestion, rpeSuggestion, weightStepFor } from '../lib/plan';
 import { REST_STEP, restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
 import { newEntry, newSet, useStore } from '../store';
@@ -130,12 +130,20 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const [detailFor, setDetailFor] = useState<SetRef | null>(null);
   const [optionsFor, setOptionsFor] = useState<string | null>(null);
 
-  // 운동별 지난 기록과 역대 최고 e1RM
+  // 운동별 지난 기록과 역대 최고·최근 e1RM
   const idsKey = active ? active.exercises.map((x) => x.exerciseId).join(',') : '';
   const refs = useMemo(() => {
-    const m = new Map<string, { prev: ReturnType<typeof lastEntry>; best: number | null }>();
+    const m = new Map<string, { prev: ReturnType<typeof lastEntry>; best: number | null; latest: number | null }>();
     for (const id of idsKey ? idsKey.split(',') : []) {
-      if (!m.has(id)) m.set(id, { prev: lastEntry(sessions, id), best: bestE1rm(sessions, id) });
+      if (m.has(id)) continue;
+      const vals = exerciseHistory(sessions, id)
+        .map((p) => p.e1rm)
+        .filter((v): v is number => v != null);
+      m.set(id, {
+        prev: lastEntry(sessions, id),
+        best: vals.length ? Math.max(...vals) : null,
+        latest: vals[vals.length - 1] ?? null,
+      });
     }
     return m;
   }, [sessions, idsKey]);
@@ -187,6 +195,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
 
   const u = settings.unit;
   const targetRpe = active.plan?.targetRpe ?? null;
+  const step = weightStepFor(settings);
   const allSets = active.exercises.flatMap((x) => x.sets);
   const doneCount = allSets.filter((v) => v.done).length;
   const setNo = (t: { entry: ExerciseEntry; set: SetEntry }) => t.entry.sets.indexOf(t.set) + 1;
@@ -269,6 +278,15 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
 
               {entry.sets.map((set, i) => {
                 const est = setE1rm(set);
+                // 지금 할 본운동 세트에만 추천 무게를 띄운다. 이미 그 무게면 띄우지 않는다.
+                // RPE 기준은 오늘 이 운동에서 나온 추정 1RM이 있으면 그것을, 없으면 지난 기록의 것을 쓴다
+                const suggestions: { label: string; weight: number }[] = [];
+                if (set.id === nextSetId && set.type !== 'warmup') {
+                  const byRpe = rpeSuggestion(liveBest ?? ref?.latest ?? null, set.reps, targetRpe, u);
+                  if (byRpe != null) suggestions.push({ label: `@${targetRpe} 추천`, weight: byRpe });
+                  const byLast = overloadSuggestion(prev?.entry.sets[i], step);
+                  if (byLast) suggestions.push({ label: byLast.raised ? `지난번 +${fmtNum(step, 2)}` : '지난번 그대로', weight: byLast.weight });
+                }
                 return (
                   <SetRow
                     key={set.id}
@@ -278,6 +296,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                     isNext={set.id === nextSetId}
                     isPr={est != null && best != null && est > best && est === liveBest}
                     prevSet={prev?.entry.sets[i]}
+                    suggestions={suggestions.filter((g) => g.weight !== set.weight)}
                     onChange={(patch) => patchSet(entry.id, set.id, patch)}
                     onToggleDone={() => toggleDone(entry.id, set)}
                     onOpenDetail={() => setDetailFor({ entryId: entry.id, setId: set.id })}

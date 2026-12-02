@@ -3,6 +3,7 @@ import { ScrollView, Text, View } from 'react-native';
 import { Button, Chip, SectionTitle, Stepper, Title, confirm, notify, s } from '../components/ui';
 import { exportBackup, pickBackup } from '../lib/backup';
 import { fmtDuration } from '../lib/format';
+import { WEIGHT_STEPS, weightStepFor } from '../lib/plan';
 import { REST_STEP, withDefaultRestTarget } from '../lib/rest';
 import { useStore } from '../store';
 import { ThemeSetting } from '../types';
@@ -48,7 +49,23 @@ export function SettingsScreen() {
       <Text style={[s.sub, { marginBottom: 12 }]}>표시 단위만 바뀝니다. 이미 입력한 숫자는 환산되지 않습니다.</Text>
       <View style={[s.row, { gap: 8 }]}>
         {(['kg', 'lb'] as const).map((u) => (
-          <Chip key={u} label={u} active={settings.unit === u} onPress={() => setSettings({ ...settings, unit: u })} />
+          <Chip key={u} label={u} active={settings.unit === u} onPress={() => u !== settings.unit && setSettings({ ...settings, unit: u, weightStep: undefined })} />
+        ))}
+      </View>
+
+      <SectionTitle>증량 폭</SectionTitle>
+      <Text style={[s.sub, { marginBottom: 12 }]}>
+        운동 중 다음에 할 세트 아래에 지난번 무게에 이만큼 더한 추천 무게가 나옵니다. 지난번 그 세트를 실패 없이 계획한
+        횟수만큼 했을 때만 올리고, 아니면 같은 무게를 추천합니다. 추천을 누르지 않으면 적어 둔 무게를 그대로 씁니다.
+      </Text>
+      <View style={[s.row, { gap: 8, flexWrap: 'wrap' }]}>
+        {WEIGHT_STEPS[settings.unit].map((v) => (
+          <Chip
+            key={v}
+            label={`+${v}${settings.unit}`}
+            active={weightStepFor(settings) === v}
+            onPress={() => setSettings({ ...settings, weightStep: v })}
+          />
         ))}
       </View>
 

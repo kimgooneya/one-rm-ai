@@ -5,6 +5,10 @@ import {
   entryProgress,
   isOffPlan,
   isSameWeekdayLastWeek,
+  overloadSuggestion,
+  roundLoad,
+  rpeSuggestion,
+  weightStepFor,
   planFromSession,
   planLabel,
   plannedSet,
@@ -118,4 +122,30 @@ test('지난주 같은 요일 찾기', () => {
 test('주기화 이름 한 줄', () => {
   assert.equal(planLabel({ targetRpe: null, block: '근비대', week: ' ', day: '하체' }), '근비대 / 하체');
   assert.equal(planLabel(undefined), '');
+});
+
+test('증량 폭: 정하지 않으면 단위별 기본값', () => {
+  assert.equal(weightStepFor({ unit: 'kg', restTargetSec: 180 }), 2.5);
+  assert.equal(weightStepFor({ unit: 'lb', restTargetSec: 180 }), 5);
+  assert.equal(weightStepFor({ unit: 'kg', restTargetSec: 180, weightStep: 5 }), 5);
+});
+
+test('RPE 기준 추천 무게는 원판 단위로 반올림한다', () => {
+  assert.equal(roundLoad(113.1, 'kg'), 112.5);
+  assert.equal(roundLoad(113.1, 'lb'), 115);
+  // 1RM 140, 5회 @8은 81.1% = 113.5 → 112.5
+  assert.equal(rpeSuggestion(140, 5, 8, 'kg'), 112.5);
+  assert.equal(rpeSuggestion(140, 5, null, 'kg'), null);
+  assert.equal(rpeSuggestion(null, 5, 8, 'kg'), null);
+  assert.equal(rpeSuggestion(140, null, 8, 'kg'), null);
+});
+
+test('지난번 기준 추천 무게: 횟수를 채웠을 때만 올린다', () => {
+  assert.deepEqual(overloadSuggestion(set({ failed: false }), 2.5), { weight: 102.5, raised: true });
+  assert.deepEqual(overloadSuggestion(set({ failed: false, plannedReps: 5 }), 5), { weight: 105, raised: true });
+  assert.deepEqual(overloadSuggestion(set({ failed: false, plannedReps: 6 }), 2.5), { weight: 100, raised: false });
+  assert.deepEqual(overloadSuggestion(set({ failed: true }), 2.5), { weight: 100, raised: false });
+  assert.equal(overloadSuggestion(undefined, 2.5), null);
+  assert.equal(overloadSuggestion(set({ done: false }), 2.5), null);
+  assert.equal(overloadSuggestion(set({ type: 'warmup' }), 2.5), null);
 });
