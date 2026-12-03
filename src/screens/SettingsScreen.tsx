@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Chip, Icon, Num, SectionTitle, Stepper, Title, UnitInput, confirm, notify, s } from '../components/ui';
+import { Button, Chip, Icon, Num, SectionTitle, Title, UnitInput, confirm, notify, s } from '../components/ui';
+import { DurationWheels } from '../components/Wheel';
 import { exportBackup, pickBackup } from '../lib/backup';
-import { fmtDuration, fmtNum } from '../lib/format';
+import { fmtNum } from '../lib/format';
 import { MIN_WEIGHT_STEP, isValidWeightStep, weightStepFor } from '../lib/plan';
 import { latestBody } from '../lib/profile';
-import { REST_STEP, withDefaultRestTarget } from '../lib/rest';
+import { withDefaultRestTarget } from '../lib/rest';
 import { useStore } from '../store';
 import { c, themed } from '../theme';
 import { ThemeSetting } from '../types';
@@ -115,18 +116,14 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
       <SectionTitle>기본 휴식 시간</SectionTitle>
       <Text style={[s.sub, { marginBottom: 12 }]}>
         세트를 완료하면 이 시간에서 줄어드는 휴식 타이머가 뜨고, 0:00이 되면 알람이 울립니다. 다른 앱을 보고 있거나 화면이
-        꺼져 있으면 알림으로 알려 줍니다. 운동마다 다르게 하려면 휴식 타이머나 운동 옵션에서 30초씩 늘리거나 줄입니다. 따로
+        꺼져 있으면 알림으로 알려 줍니다. 운동마다 다르게 하려면 휴식 타이머나 운동 옵션에서 시간을 굴려 바꿉니다. 따로
         바꾸지 않은 운동은 이 시간을 씁니다.
       </Text>
-      <View style={{ alignSelf: 'flex-start' }}>
-        <Stepper
-          label="기본 휴식 시간"
-          step="30초"
-          value={fmtDuration(settings.restTargetSec)}
-          onMinus={() => setSettings(withDefaultRestTarget(settings, settings.restTargetSec - REST_STEP))}
-          onPlus={() => setSettings(withDefaultRestTarget(settings, settings.restTargetSec + REST_STEP))}
-        />
-      </View>
+      <DurationWheels
+        label="기본 휴식 시간"
+        value={settings.restTargetSec}
+        onChange={(sec) => setSettings(withDefaultRestTarget(settings, sec))}
+      />
 
       <SectionTitle right={`기록 ${sessions.length}개`}>백업</SectionTitle>
       <Text style={[s.sub, { marginBottom: 12 }]}>

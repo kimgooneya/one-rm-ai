@@ -58,7 +58,7 @@ description: 1RM 일지 앱의 시각 디자인 지침("철과 초크")과 AI가
 ## 작업 순서
 
 1. **이 화면에서 가장 중요한 숫자나 동작 하나를 정한다.** 그것이 가장 크거나 가장 밝아야 한다. 정하지 못하면 화면을 나눠야 하는지 생각한다.
-2. **`ui.tsx`에 있는 것으로 먼저 짠다.** `Num`, `Stat`, `SectionTitle`, `Button`, `Chip`, `Scale`, `Stepper`, `Sheet`. 같은 모양이 두 화면에 필요해지면 그때 `ui.tsx`로 옮긴다.
+2. **`ui.tsx`에 있는 것으로 먼저 짠다.** `Num`, `Stat`, `SectionTitle`, `Button`, `Chip`, `Scale`, `Sheet`, 굴려서 고르는 `Wheel`(`components/Wheel.tsx`). 같은 모양이 두 화면에 필요해지면 그때 `ui.tsx`로 옮긴다.
 3. **화면을 눈으로 확인한다.** 스타일은 코드만 읽어서는 판단할 수 없다. 아래 스크립트로 폰 크기 스크린샷을 찍어 본다.
 4. **스스로 따져 본다.** 색을 다 빼고 흑백으로 봐도 위계가 읽히는가? 열 색이 있는 곳마다 뜻을 말할 수 있는가? 초크로 칠한 면이 하나인가? 이 화면만 떼어 놓아도 이 앱인 줄 알겠는가?
 
@@ -72,7 +72,7 @@ node .claude/skills/one-rm-design/scripts/screenshots.js dist <출력 폴더>
 THEME=light node .claude/skills/one-rm-design/scripts/screenshots.js dist <출력 폴더>   # 밝은 테마
 ```
 
-예시 기록을 넣고 홈, 운동 기록, RPE 선택, 세트 상세, 운동 후, 기록, 기록 상세, 통계, 설정, 프로필, 운동 전, 첫 실행 화면을 390×844 크기로 찍는다. `playwright` 또는 `playwright-core`가 필요하다. 없으면 프로젝트 밖 임시 폴더에 `npm install playwright-core`로 설치하고 `NODE_PATH`로 그 `node_modules`를 가리킨다. 프로젝트의 의존성에는 추가하지 않는다.
+예시 기록을 넣고 홈, 운동 기록, RPE 선택, 세트 상세, 무게 휠, 운동 후, 기록, 기록 상세, 통계, 설정, 프로필, 운동 전, 첫 실행 화면을 390×844 크기로 찍는다. `playwright` 또는 `playwright-core`가 필요하다. 없으면 프로젝트 밖 임시 폴더에 `npm install playwright-core`로 설치하고 `NODE_PATH`로 그 `node_modules`를 가리킨다. 프로젝트의 의존성에는 추가하지 않는다.
 
 요소는 한국어 `accessibilityLabel`로 찾는다. 라벨을 바꾸면 스크립트도 함께 고친다.
 

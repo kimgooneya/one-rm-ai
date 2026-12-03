@@ -3,14 +3,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { SetRow } from '../components/SetRow';
-import { EntryOptionsSheet, RpeSheet, SetDetailSheet } from '../components/WorkoutSheets';
-import { Button, IconButton, Num, Sheet, Stepper, confirm, haptic, s, useNow } from '../components/ui';
+import { DurationWheels } from '../components/Wheel';
+import { EntryOptionsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
+import { Button, IconButton, Num, Sheet, confirm, haptic, s, useNow } from '../components/ui';
 import { exerciseHistory, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
 import { entryProgress, overloadSuggestion, weightStepFor } from '../lib/plan';
-import { REST_STEP, restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
+import { restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
 import { newEntry, newSet, useStore } from '../store';
 import { c, themed } from '../theme';
@@ -95,15 +96,10 @@ function RestTimer(props: { session: Session; next: string | null; blocked: bool
           <View style={{ width: `${(remaining / total) * 100}%`, height: 4, backgroundColor: color }} />
         </View>
         <View style={{ marginTop: 18 }}>
-          <Stepper
-            label="휴식 시간"
-            caption="휴식 시간"
-            value={fmtDuration(total)}
-            step="30초"
-            fill
-            onMinus={() => setTotal(total - REST_STEP)}
-            onPlus={() => setTotal(total + REST_STEP)}
-          />
+          <View style={[s.row, { gap: 12 }]}>
+            <Text style={[st.restStatus, { color: c.sub }]}>휴식 시간</Text>
+            <DurationWheels label="휴식 시간" value={total} onChange={setTotal} />
+          </View>
           <Text style={[s.hint, { marginTop: 8 }]}>바꾼 시간은 다음 {name} 휴식에도 그대로 씁니다.</Text>
         </View>
         <Text style={[s.sub, { marginTop: 18 }]} numberOfLines={1}>
@@ -113,6 +109,16 @@ function RestTimer(props: { session: Session; next: string | null; blocked: bool
       </Sheet>
     </>
   );
+}
+
+/** 무게가 비어 있는 세트의 휠이 시작할 무게: 바로 앞 세트, 없으면 지난 기록의 같은 순서 세트 */
+function weightStart(entry: ExerciseEntry, set: SetEntry, prev: ExerciseEntry | undefined): number {
+  const i = entry.sets.indexOf(set);
+  for (let k = i - 1; k >= 0; k--) {
+    const w = entry.sets[k].weight;
+    if (w != null) return w;
+  }
+  return prev?.sets[i]?.weight ?? 0;
 }
 
 export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void; onDiscarded: () => void }) {
@@ -128,6 +134,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const [picker, setPicker] = useState(false);
   const [rpeFor, setRpeFor] = useState<SetRef | null>(null);
   const [detailFor, setDetailFor] = useState<SetRef | null>(null);
+  const [weightFor, setWeightFor] = useState<SetRef | null>(null);
   const [optionsFor, setOptionsFor] = useState<string | null>(null);
 
   // 운동별 지난 기록과 역대 최고 e1RM
@@ -190,6 +197,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   };
   const rpeTarget = find(rpeFor);
   const detailTarget = find(detailFor);
+  const weightTarget = find(weightFor);
   const optionsEntry = active.exercises.find((x) => x.id === optionsFor) ?? null;
 
   const u = settings.unit;
@@ -225,7 +233,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       <RestTimer
         session={active}
         next={next}
-        blocked={picker || !!rpeTarget || !!detailTarget || !!optionsEntry}
+        blocked={picker || !!rpeTarget || !!detailTarget || !!weightTarget || !!optionsEntry}
         onStop={stopRest}
       />
 
@@ -292,6 +300,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                     suggestions={suggestions.filter((g) => g.weight !== set.weight)}
                     onChange={(patch) => patchSet(entry.id, set.id, patch)}
                     onToggleDone={() => toggleDone(entry.id, set)}
+                    onOpenWeight={() => setWeightFor({ entryId: entry.id, setId: set.id })}
                     onOpenDetail={() => setDetailFor({ entryId: entry.id, setId: set.id })}
                     onOpenRpe={() => setRpeFor({ entryId: entry.id, setId: set.id })}
                   />
@@ -337,6 +346,18 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
           setRpeFor(null);
         }}
         onClose={() => setRpeFor(null)}
+      />
+
+      <WeightSheet
+        set={weightTarget?.set ?? null}
+        title={weightTarget ? `무게 · ${exerciseName(weightTarget.entry.exerciseId)} ${setNo(weightTarget)}세트` : '무게'}
+        unit={u}
+        start={weightTarget ? weightStart(weightTarget.entry, weightTarget.set, refs.get(weightTarget.entry.exerciseId)?.prev?.entry) : 0}
+        onPick={(weight) => {
+          if (weightTarget) patchSet(weightTarget.entry.id, weightTarget.set.id, { weight });
+          setWeightFor(null);
+        }}
+        onClose={() => setWeightFor(null)}
       />
 
       <SetDetailSheet

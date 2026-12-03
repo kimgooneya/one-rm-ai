@@ -61,6 +61,8 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.
 
+무게와 휴식 시간은 `src/components/Wheel.tsx`의 휠을 굴려 고른다(`ScrollView`로 만들어 웹에서도 굴러간다. 웹에는 칸에 맞춰 멈추는 기능이 없어 멈춘 뒤에 가까운 칸으로 옮긴다). 값과 칸 번호를 바꾸는 순수 함수는 `src/lib/wheel.ts`에 있다(테스트는 `tests/wheel.test.ts`). 휠의 칸마다 `무게 105`, `휴식 시간 분 3` 같은 `accessibilityLabel`이 붙어 있어 브라우저 자동화에서는 칸을 눌러 고를 수 있다.
+
 `src/lib/rest.ts`는 휴식 타이머의 순수 함수 모음이다(테스트는 `tests/rest.test.ts`). 휴식 시간은 운동마다 따로 둘 수 있고(`Settings.restByExercise`, 없으면 기본값 `restTargetSec`), 마지막으로 완료한 세트의 운동 것을 쓴다. 세트를 끝내면 운동 중 화면에 이 시간에서 줄어드는 타이머 창(`WorkoutScreen.tsx`의 `RestTimer`)이 뜬다. "휴식 중지"를 누르면 `Session.restStoppedAt`에 시각을 적어 타이머를 끝내고, 다음 세트를 완료하면 다시 시작한다. 운동 중 화면이 떠 있을 때의 알람 소리는 `src/lib/alarm.ts`(expo-audio)가 내고, 그 밖의 경우는 `App.tsx`가 휴식이 끝나는 시각에 맞춰 예약해 둔 로컬 알림(`src/lib/restNotification.ts`, expo-notifications)이 울린다. 웹에는 알림이 없어 `restNotification.web.ts`의 빈 함수를 쓴다.
 
 아이폰에서는 같은 시각까지 줄어드는 실시간 현황(Live Activity)도 띄운다. `src/lib/restActivity.ios.tsx`(expo-widgets, `@expo/ui/swift-ui`)가 다이내믹 아일랜드와 잠금 화면의 모양을 정하고, `App.tsx`의 같은 effect가 `syncRestActivity`로 시작·갱신·종료한다. 웹과 안드로이드는 `restActivity.tsx`의 빈 함수를 쓴다(확장자가 `.ts`면 번들러가 `.ios.tsx`보다 먼저 골라 아이폰에서도 빈 함수가 된다). `'widget'` 지시어가 붙은 함수는 빌드 때 문자열로 바뀌어 위젯 확장에서 따로 실행되므로 함수 밖의 상수나 함수를 참조할 수 없다(필요한 값은 props로 넘긴다). 앱이 백그라운드에 있으면 현황을 고칠 수 없어서 휴식이 끝난 뒤의 모습은 `staleDate`와 `environment.isStale`로 정하는데, 시뮬레이터에서는 이 값이 바뀌지 않아 0:00만 남았다.
