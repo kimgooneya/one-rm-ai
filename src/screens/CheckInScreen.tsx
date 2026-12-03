@@ -1,48 +1,33 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Icon, IconButton, Label, Num, NumInput, Scale, SectionTitle, TextField, Title, s } from '../components/ui';
-import { RPE_VALUES } from '../data/exercises';
+import { Button, Icon, IconButton, Label, Num, NumInput, Scale, SectionTitle, Title, s } from '../components/ui';
 import { sessionExerciseNames } from '../lib/describe';
 import { fmtDate, fmtMonthDay, fmtWeekday } from '../lib/format';
-import { EMPTY_PLAN, carriedPlan, isSameWeekdayLastWeek, planFromSession, planLabel } from '../lib/plan';
+import { isSameWeekdayLastWeek, planFromSession } from '../lib/plan';
 import { useStore } from '../store';
 import { c, themed } from '../theme';
-import type { PreCheck, SessionPlan } from '../types';
+import type { PreCheck } from '../types';
 
 const ONE_TO_FIVE = [1, 2, 3, 4, 5];
 /** 불러올 수 있게 보여 주는 최근 기록 수 */
 const RECENT = 4;
 
 export function CheckInScreen(props: { onStarted: () => void; onCancel: () => void }) {
-  const { sessions, settings, startSession, exerciseName } = useStore();
+  const { sessions, startSession, exerciseName } = useStore();
   const [now] = useState(Date.now());
-  const lastWeight = sessions.find((x) => x.pre.bodyWeight != null)?.pre.bodyWeight ?? null;
   const [pre, setPre] = useState<PreCheck>({
     sleepHours: null,
     fatigue: null,
     soreness: null,
     stress: null,
-    bodyWeight: lastWeight,
   });
   const set = (patch: Partial<PreCheck>) => setPre((p) => ({ ...p, ...patch }));
 
-  // 블록은 여러 주에 걸치므로 지난 기록의 이름을 이어받는다
-  const [plan, setPlan] = useState<SessionPlan>({ ...EMPTY_PLAN, block: sessions[0]?.plan?.block ?? '' });
   const [sourceId, setSourceId] = useState<string | null>(null);
   const recent = sessions.slice(0, RECENT);
   const source = recent.find((x) => x.id === sourceId) ?? null;
 
-  const pick = (id: string) => {
-    if (id === sourceId) {
-      setSourceId(null);
-      return;
-    }
-    const next = recent.find((x) => x.id === id);
-    if (!next) return;
-    setSourceId(id);
-    // 목표 RPE, 블록, 운동일 이름을 이어받는다. 이미 적은 주차 이름은 그대로 둔다
-    setPlan((p) => ({ ...carriedPlan(next), week: p.week }));
-  };
+  const pick = (id: string) => setSourceId(id === sourceId ? null : id);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
@@ -50,15 +35,14 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
       <Title>운동 전</Title>
       <Text style={[s.sub, { marginTop: 4 }]}>비워 둔 항목은 기록하지 않습니다.</Text>
 
-      <SectionTitle>오늘 계획</SectionTitle>
       {recent.length > 0 && (
-        <View style={{ marginBottom: 20 }}>
+        <View>
+          <SectionTitle>오늘 계획</SectionTitle>
           <Label>지난 운동을 오늘 계획으로 불러오기</Label>
           {recent.map((x) => {
             const on = x.id === sourceId;
             const names = sessionExerciseNames(x, exerciseName);
             const sets = x.exercises.reduce((n, e) => n + e.sets.length, 0);
-            const label = planLabel(x.plan);
             return (
               <Pressable
                 key={x.id}
@@ -77,7 +61,7 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
                     {names.join(', ') || '기록된 운동 없음'}
                   </Text>
                   <Text style={[s.hint, { marginTop: 2, color: c.faint }]} numberOfLines={1}>
-                    {[isSameWeekdayLastWeek(x.startedAt, now) ? '지난주 같은 요일' : null, label || null, `${sets}세트`]
+                    {[isSameWeekdayLastWeek(x.startedAt, now) ? '지난주 같은 요일' : null, `${sets}세트`]
                       .filter(Boolean)
                       .join(' · ')}
                   </Text>
@@ -94,47 +78,11 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
         </View>
       )}
 
-      <Label>목표 RPE (오늘 운동 공통)</Label>
-      <Scale
-        label="목표 RPE"
-        values={RPE_VALUES}
-        columns={5}
-        value={plan.targetRpe}
-        onChange={(v) => setPlan((p) => ({ ...p, targetRpe: v }))}
-      />
-
-      <View style={[s.row, { gap: 8, marginTop: 20 }]}>
-        {(
-          [
-            ['block', '블록', '예: 근비대'],
-            ['week', '주차', '예: 3주차'],
-            ['day', '운동일', '예: 하체'],
-          ] as const
-        ).map(([key, name, hint]) => (
-          <View key={key} style={{ flex: 1, minWidth: 0 }}>
-            <Label>{name}</Label>
-            <TextField
-              label={name}
-              value={plan[key]}
-              onChange={(v) => setPlan((p) => ({ ...p, [key]: v }))}
-              placeholder={hint}
-              style={{ minWidth: 0, paddingHorizontal: 10 }}
-            />
-          </View>
-        ))}
-      </View>
-
       <SectionTitle>컨디션</SectionTitle>
       <View style={{ gap: 22 }}>
-        <View style={[s.row, { gap: 12 }]}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Label>수면 시간 (시간)</Label>
-            <NumInput label="수면 시간" value={pre.sleepHours} onChange={(v) => set({ sleepHours: v })} placeholder="7.5" />
-          </View>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <Label>체중 ({settings.unit})</Label>
-            <NumInput label="체중" value={pre.bodyWeight} onChange={(v) => set({ bodyWeight: v })} placeholder="-" />
-          </View>
+        <View style={{ width: '50%' }}>
+          <Label>수면 시간 (시간)</Label>
+          <NumInput label="수면 시간" value={pre.sleepHours} onChange={(v) => set({ sleepHours: v })} placeholder="7.5" />
         </View>
         <View>
           <Label>피로도</Label>
@@ -155,8 +103,7 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
         large
         style={{ marginTop: 28 }}
         onPress={() => {
-          const trimmed = { ...plan, block: plan.block.trim(), week: plan.week.trim(), day: plan.day.trim() };
-          startSession(pre, trimmed, source ? planFromSession(source) : []);
+          startSession(pre, source ? planFromSession(source) : []);
           props.onStarted();
         }}
       />

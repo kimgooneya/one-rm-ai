@@ -59,7 +59,6 @@ function seed(withActive) {
   const st = now - 34 * 60000;
   const active = {
     id: 'act', startedAt: st, endedAt: null, pre: { sleepHours: 7, fatigue: 2, soreness: 2, stress: 2, bodyWeight: 78.4 }, post: null,
-    plan: { targetRpe: 8, block: '', week: '', day: '' },
     exercises: [
       { id: 'e1', exerciseId: 'squat', variation: '로우바', equipment: eq(true), note: '', sets: [
         set('warmup', 60, 5, null, st + 300000, null), set('warmup', 90, 3, null, st + 480000, 180),
@@ -69,7 +68,7 @@ function seed(withActive) {
         { ...set('work', 80, 5, null, null, null), done: false, id: 'u2' } ] },
     ],
   };
-  const kv = { settings: JSON.stringify({ unit: "kg", restTargetSec: 180, theme: process.env.THEME || "dark" }), sessionIndex: JSON.stringify(sessions.map((s) => s.id)) };
+  const kv = { settings: JSON.stringify({ unit: "kg", restTargetSec: 180, theme: process.env.THEME || "dark", onboarded: true, height: 176, bodyLog: [0, 9, 21, 35].map((d, i) => ({ date: new Date(now - d * DAY).toLocaleDateString('sv'), weight: 78.4 + i * 0.4, muscle: i === 1 ? null : 35.6 - i * 0.2 })) }), sessionIndex: JSON.stringify(sessions.map((s) => s.id)) };
   for (const s of sessions) kv['session:' + s.id] = JSON.stringify(s);
   if (withActive) kv.activeSession = JSON.stringify(active);
   return kv;
@@ -191,6 +190,11 @@ async function launch() {
     await tap(page, '설정 탭');
     await shot(page, '14-settings');
   });
+  await step('프로필', async () => {
+    await tap(page, '프로필');
+    await shot(page, '14b-profile', true);
+    await tap(page, '뒤로');
+  });
   await step('운동 전', async () => {
     await tap(page, '홈 탭');
     await tap(page, '운동 시작');
@@ -198,9 +202,13 @@ async function launch() {
   });
   await page.context().close();
 
-  // 기록이 하나도 없는 상태
-  page = await open({});
-  await step('홈(빈 상태)', () => shot(page, '16-home-empty'));
+  // 처음 설치한 상태. 첫 실행 화면을 지나면 기록이 하나도 없는 홈이 나온다
+  page = await open({ settings: JSON.stringify({ unit: 'kg', restTargetSec: 180, theme: process.env.THEME || 'dark' }) });
+  await step('첫 실행', () => shot(page, '16-welcome'));
+  await step('홈(빈 상태)', async () => {
+    await tap(page, '시작하기');
+    await shot(page, '17-home-empty');
+  });
 
   await browser.close();
   server.close();

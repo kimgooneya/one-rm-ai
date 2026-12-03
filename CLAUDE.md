@@ -32,7 +32,11 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 내비게이션 라이브러리를 쓰지 않는다. `App.tsx`의 `Root`가 `tab`과 `route` 상태로 화면을 고르고, 각 화면은 `onBack`, `onFinish` 같은 콜백으로만 이동을 요청한다. 화면을 추가하면 `Route` 타입, 본문 분기, 안드로이드 뒤로 가기 처리(`BackHandler`) 세 곳을 함께 고친다.
 
-운동 흐름은 `checkin`(운동 전 입력) → `workout` → `finish`(운동 후 입력) → `session`(저장된 기록 상세) 순서다.
+운동 흐름은 `checkin`(운동 전 입력) → `workout` → `finish`(운동 후 입력) → `session`(저장된 기록 상세) 순서다. `profile`은 설정 탭에서 들어가는 프로필 화면이다.
+
+처음 설치하면 `Settings.onboarded`가 없어서 `Root`가 다른 화면 대신 첫 실행 화면(`WelcomeScreen.tsx`)을 보여 준다.
+
+프로필은 키(`Settings.height`)와 날짜별 몸 기록(`Settings.bodyLog`, 체중과 골격근량, 날짜마다 하나, 최신순)이고 설정과 같은 키에 저장되어 백업에도 함께 들어간다. `src/lib/profile.ts`가 이 기록을 다루는 순수 함수 모음이다(테스트는 `tests/profile.test.ts`). 여기의 `withProfile`은 기록을 불러올 때와 백업을 가져올 때 예전 형식을 맞춘다. 프로필 화면의 기록 줄은 `src/components/SwipeRow.tsx`로 감싸 왼쪽으로 밀면 편집·삭제 버튼이 나오고 끝까지 밀면 바로 지워진다(제스처 라이브러리 없이 `PanResponder`로 만들어 웹에서도 마우스로 밀 수 있다). 쓰던 기기면 `onboarded`를 채우고, 예전에 운동 전마다 적던 체중(`PreCheck.bodyWeight`)을 날짜별 몸 기록으로 옮긴다.
 
 ### 상태와 저장
 
@@ -53,7 +57,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 집계 규칙은 `isWorkSet`과 `isEffectiveSet`에 모여 있다. 워밍업 세트와 완료 표시하지 않은 세트는 모든 집계에서 빠지고, 12회를 넘는 세트는 1RM 추정과 PR에서 빠진다. 규칙을 바꾸면 `tests/calc.test.ts`를 함께 고친다.
 
-`src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. 운동 중 다음에 할 세트 아래에 뜨는 추천 무게도 여기서 계산한다. `rpeSuggestion`은 추정 1RM과 세션 목표 RPE로, `overloadSuggestion`은 지난번 같은 순서 세트에 증량 폭(`Settings.weightStep`, 없으면 `weightStepFor`의 기본값)을 더해 구한다. `Session.plan`과 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다.
+`src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. 운동 중 다음에 할 세트 아래에 뜨는 추천 무게도 여기서 계산한다. `overloadSuggestion`이 지난번 같은 순서 세트에 증량 폭(`Settings.weightStep`, 없으면 `weightStepFor`의 기본값)을 더해 구한다. 증량 폭은 설정에서 직접 적고 `MIN_WEIGHT_STEP`(0.5) 이상만 저장한다. 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다. 예전 기록에는 지금은 쓰지 않는 `plan`(세션 목표 RPE, 블록·주차·운동일 이름)이 남아 있을 수 있는데 읽지 않는다.
 
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.
 

@@ -14,7 +14,6 @@ import {
 } from '../lib/calc';
 import { entryTags, setDetails } from '../lib/describe';
 import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime } from '../lib/format';
-import { planLabel } from '../lib/plan';
 import { useStore } from '../store';
 import { c, f, rpeColor, themed } from '../theme';
 import type { MuscleGroup } from '../types';
@@ -44,7 +43,6 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
   if (pre.fatigue != null) condition.push(['피로도', String(pre.fatigue), '/5']);
   if (pre.soreness != null) condition.push(['근육통', String(pre.soreness), '/5']);
   if (pre.stress != null) condition.push(['스트레스', String(pre.stress), '/5']);
-  if (session.plan?.targetRpe != null) condition.push(['목표 RPE', String(session.plan.targetRpe), '/10']);
   const sessionRpe = session.post?.sessionRpe ?? null;
   // 부위별 본운동 세트 수. 많이 한 부위부터 적는다
   const muscleStat = sessionMuscleStats(session, exerciseById);
@@ -57,7 +55,7 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
       <IconButton name="chevron-back" label="뒤로" onPress={props.onBack} color={c.text} size={26} style={{ marginLeft: -10 }} />
       <Title>{fmtDate(session.startedAt)}</Title>
       <Text style={[s.sub, { marginTop: 2, marginBottom: 20 }]}>
-        {[`${fmtTime(session.startedAt)} 시작`, planLabel(session.plan) || null].filter(Boolean).join(' · ')}
+        {`${fmtTime(session.startedAt)} 시작`}
       </Text>
 
       <View style={s.row}>

@@ -9,9 +9,11 @@ import { CheckInScreen } from './src/screens/CheckInScreen';
 import { FinishScreen } from './src/screens/FinishScreen';
 import { HistoryScreen, HistoryView } from './src/screens/HistoryScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
+import { ProfileScreen } from './src/screens/ProfileScreen';
 import { SessionScreen } from './src/screens/SessionScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { StatsScreen } from './src/screens/StatsScreen';
+import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
 import { Icon, IconName, Num, useNow } from './src/components/ui';
 import { fmtDuration } from './src/lib/format';
@@ -27,7 +29,8 @@ type Route =
   | { name: 'checkin' }
   | { name: 'workout' }
   | { name: 'finish' }
-  | { name: 'session'; id: string };
+  | { name: 'session'; id: string }
+  | { name: 'profile' };
 
 const TABS: [Tab, string, IconName][] = [
   ['home', '홈', 'home'],
@@ -101,7 +104,10 @@ function Root() {
   const needsActive = route.name === 'workout' || route.name === 'finish';
 
   let body: React.ReactNode;
-  if (route.name === 'checkin') {
+  if (!settings.onboarded) {
+    // 처음 설치했을 때 한 번. 쓰던 기기는 store가 불러올 때 건너뛰게 해 둔다
+    body = <WelcomeScreen />;
+  } else if (route.name === 'checkin') {
     body = <CheckInScreen onStarted={() => setRoute({ name: 'workout' })} onCancel={toTabs} />;
   } else if (route.name === 'workout' && active) {
     body = <WorkoutScreen onFinish={() => setRoute({ name: 'finish' })} onBack={toTabs} onDiscarded={toTabs} />;
@@ -109,6 +115,8 @@ function Root() {
     body = <FinishScreen onSaved={openSession} onBack={() => setRoute({ name: 'workout' })} />;
   } else if (route.name === 'session') {
     body = <SessionScreen id={route.id} onBack={toTabs} />;
+  } else if (route.name === 'profile') {
+    body = <ProfileScreen onBack={toTabs} />;
   } else {
     body = (
       <View style={st.fill}>
@@ -122,7 +130,7 @@ function Root() {
           )}
           {tab === 'history' && <HistoryScreen view={historyView} onViewChange={setHistoryView} onOpenSession={openSession} />}
           {tab === 'stats' && <StatsScreen />}
-          {tab === 'settings' && <SettingsScreen />}
+          {tab === 'settings' && <SettingsScreen onOpenProfile={() => setRoute({ name: 'profile' })} />}
         </View>
         {active && tab !== 'home' && <ActiveBar startedAt={active.startedAt} onPress={() => setRoute({ name: 'workout' })} />}
         <View style={st.tabBar}>

@@ -9,7 +9,7 @@ import { exerciseHistory, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { entryProgress, overloadSuggestion, rpeSuggestion, weightStepFor } from '../lib/plan';
+import { entryProgress, overloadSuggestion, weightStepFor } from '../lib/plan';
 import { REST_STEP, restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
 import { newEntry, newSet, useStore } from '../store';
@@ -130,10 +130,10 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const [detailFor, setDetailFor] = useState<SetRef | null>(null);
   const [optionsFor, setOptionsFor] = useState<string | null>(null);
 
-  // 운동별 지난 기록과 역대 최고·최근 e1RM
+  // 운동별 지난 기록과 역대 최고 e1RM
   const idsKey = active ? active.exercises.map((x) => x.exerciseId).join(',') : '';
   const refs = useMemo(() => {
-    const m = new Map<string, { prev: ReturnType<typeof lastEntry>; best: number | null; latest: number | null }>();
+    const m = new Map<string, { prev: ReturnType<typeof lastEntry>; best: number | null }>();
     for (const id of idsKey ? idsKey.split(',') : []) {
       if (m.has(id)) continue;
       const vals = exerciseHistory(sessions, id)
@@ -142,7 +142,6 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       m.set(id, {
         prev: lastEntry(sessions, id),
         best: vals.length ? Math.max(...vals) : null,
-        latest: vals[vals.length - 1] ?? null,
       });
     }
     return m;
@@ -194,7 +193,6 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const optionsEntry = active.exercises.find((x) => x.id === optionsFor) ?? null;
 
   const u = settings.unit;
-  const targetRpe = active.plan?.targetRpe ?? null;
   const step = weightStepFor(settings);
   const allSets = active.exercises.flatMap((x) => x.sets);
   const doneCount = allSets.filter((v) => v.done).length;
@@ -218,9 +216,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         <View style={{ alignItems: 'center' }}>
           <Elapsed startedAt={active.startedAt} />
           <Text style={s.hint}>
-            {[allSets.length ? `${doneCount}/${allSets.length}세트 완료` : '운동 시간', targetRpe != null ? `목표 @${targetRpe}` : null]
-              .filter(Boolean)
-              .join(' · ')}
+            {allSets.length ? `${doneCount}/${allSets.length}세트 완료` : '운동 시간'}
           </Text>
         </View>
         <Button label="운동 종료" kind="secondary" small onPress={props.onFinish} />
@@ -279,11 +275,8 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
               {entry.sets.map((set, i) => {
                 const est = setE1rm(set);
                 // 지금 할 본운동 세트에만 추천 무게를 띄운다. 이미 그 무게면 띄우지 않는다.
-                // RPE 기준은 오늘 이 운동에서 나온 추정 1RM이 있으면 그것을, 없으면 지난 기록의 것을 쓴다
                 const suggestions: { label: string; weight: number }[] = [];
                 if (set.id === nextSetId && set.type !== 'warmup') {
-                  const byRpe = rpeSuggestion(liveBest ?? ref?.latest ?? null, set.reps, targetRpe, u);
-                  if (byRpe != null) suggestions.push({ label: `@${targetRpe} 추천`, weight: byRpe });
                   const byLast = overloadSuggestion(prev?.entry.sets[i], step);
                   if (byLast) suggestions.push({ label: byLast.raised ? `지난번 +${fmtNum(step, 2)}` : '지난번 그대로', weight: byLast.weight });
                 }
@@ -339,7 +332,6 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         set={rpeTarget?.set ?? null}
         title={rpeTarget ? `RPE · ${exerciseName(rpeTarget.entry.exerciseId)} ${setNo(rpeTarget)}세트` : 'RPE'}
         summary={rpeTarget ? setSummary(rpeTarget.set, u) : ''}
-        targetRpe={targetRpe}
         onPick={(rpe) => {
           if (rpeTarget) patchSet(rpeTarget.entry.id, rpeTarget.set.id, { rpe });
           setRpeFor(null);

@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { Button, Chip, SectionTitle, Stepper, Title, confirm, notify, s } from '../components/ui';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Button, Chip, Icon, Num, SectionTitle, Stepper, Title, UnitInput, confirm, notify, s } from '../components/ui';
 import { exportBackup, pickBackup } from '../lib/backup';
-import { fmtDuration } from '../lib/format';
-import { WEIGHT_STEPS, weightStepFor } from '../lib/plan';
+import { fmtDuration, fmtNum } from '../lib/format';
+import { MIN_WEIGHT_STEP, isValidWeightStep, weightStepFor } from '../lib/plan';
+import { latestBody } from '../lib/profile';
 import { REST_STEP, withDefaultRestTarget } from '../lib/rest';
 import { useStore } from '../store';
+import { c, themed } from '../theme';
 import { ThemeSetting } from '../types';
 
 const THEMES: [ThemeSetting, string][] = [
@@ -14,9 +16,12 @@ const THEMES: [ThemeSetting, string][] = [
   ['system', '기기 설정'],
 ];
 
-export function SettingsScreen() {
+export function SettingsScreen(props: { onOpenProfile: () => void }) {
   const { settings, setSettings, sessions, buildBackup, restoreBackup, active } = useStore();
   const [busy, setBusy] = useState(false);
+  const bodyWeight = latestBody(settings.bodyLog, 'weight');
+  // 적는 중인 증량 폭. 쓸 수 있는 값일 때만 저장한다
+  const [stepDraft, setStepDraft] = useState<number | null>(weightStepFor(settings));
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -45,11 +50,32 @@ export function SettingsScreen() {
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       <Title>설정</Title>
 
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="프로필"
+        onPress={props.onOpenProfile}
+        style={({ pressed }) => [st.link, pressed && { opacity: 0.6 }]}
+      >
+        <Text style={[s.text, { flex: 1, fontWeight: '700' }]}>프로필</Text>
+        <Text style={s.sub}>
+          체중{' '}
+          <Num style={{ fontSize: 18, color: c.text }}>{bodyWeight != null ? fmtNum(bodyWeight, 2) : '-'}</Num>
+          {bodyWeight != null ? ` ${settings.unit}` : ''}
+        </Text>
+        <Icon name="chevron-forward" size={18} color={c.faint} />
+      </Pressable>
+
       <SectionTitle>무게 단위</SectionTitle>
       <Text style={[s.sub, { marginBottom: 12 }]}>표시 단위만 바뀝니다. 이미 입력한 숫자는 환산되지 않습니다.</Text>
       <View style={[s.row, { gap: 8 }]}>
         {(['kg', 'lb'] as const).map((u) => (
-          <Chip key={u} label={u} active={settings.unit === u} onPress={() => u !== settings.unit && setSettings({ ...settings, unit: u, weightStep: undefined })} />
+          <Chip key={u} label={u} active={settings.unit === u} onPress={() => {
+              if (u === settings.unit) return;
+              const next = { ...settings, unit: u, weightStep: undefined };
+              setSettings(next);
+              setStepDraft(weightStepFor(next));
+            }}
+          />
         ))}
       </View>
 
@@ -58,16 +84,21 @@ export function SettingsScreen() {
         운동 중 다음에 할 세트 아래에 지난번 무게에 이만큼 더한 추천 무게가 나옵니다. 지난번 그 세트를 실패 없이 계획한
         횟수만큼 했을 때만 올리고, 아니면 같은 무게를 추천합니다. 추천을 누르지 않으면 적어 둔 무게를 그대로 씁니다.
       </Text>
-      <View style={[s.row, { gap: 8, flexWrap: 'wrap' }]}>
-        {WEIGHT_STEPS[settings.unit].map((v) => (
-          <Chip
-            key={v}
-            label={`+${v}${settings.unit}`}
-            active={weightStepFor(settings) === v}
-            onPress={() => setSettings({ ...settings, weightStep: v })}
-          />
-        ))}
-      </View>
+      <UnitInput
+        key={settings.unit}
+        label="증량 폭"
+        unit={settings.unit}
+        value={stepDraft}
+        onChange={(v) => {
+          setStepDraft(v);
+          if (isValidWeightStep(v)) setSettings({ ...settings, weightStep: v });
+        }}
+      />
+      <Text style={[s.hint, { marginTop: 10 }, !isValidWeightStep(stepDraft) && { color: c.warn }]}>
+        {isValidWeightStep(stepDraft)
+          ? `${MIN_WEIGHT_STEP}${settings.unit}부터 직접 적을 수 있습니다.`
+          : `${MIN_WEIGHT_STEP}${settings.unit} 이상으로 적어 주세요. 지금은 ${fmtNum(weightStepFor(settings), 2)}${settings.unit}을 씁니다.`}
+      </Text>
 
       <SectionTitle>화면 테마</SectionTitle>
       <View style={[s.row, { gap: 8 }]}>
@@ -113,3 +144,17 @@ export function SettingsScreen() {
     </ScrollView>
   );
 }
+
+const st = themed(() => ({
+  // 다른 화면으로 들어가는 줄
+  link: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    minHeight: 52,
+    marginTop: 16,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: c.border,
+  },
+}));

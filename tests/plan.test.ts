@@ -1,16 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  carriedPlan,
   entryProgress,
   isOffPlan,
   isSameWeekdayLastWeek,
   overloadSuggestion,
-  roundLoad,
-  rpeSuggestion,
   weightStepFor,
+  isValidWeightStep,
   planFromSession,
-  planLabel,
   plannedSet,
 } from '../src/lib/plan';
 import type { Session, SetEntry } from '../src/types';
@@ -91,13 +88,6 @@ test('지난 운동을 오늘의 계획으로 복사한다', () => {
   assert.equal(source.exercises[0].equipment.belt, true);
 });
 
-test('복사할 때 목표 RPE, 블록, 운동일 이름은 이어받고 주차 이름은 비운다', () => {
-  const source = session([set()], { plan: { targetRpe: 8, block: '근비대', week: '3주차', day: '하체' } });
-  assert.deepEqual(carriedPlan(source), { targetRpe: 8, block: '근비대', week: '', day: '하체' });
-  // 계획이 없는 예전 기록
-  assert.deepEqual(carriedPlan(session([set()])), { targetRpe: null, block: '', week: '', day: '' });
-});
-
 test('계획 대비 수행 차이', () => {
   assert.equal(isOffPlan(set({ plannedWeight: 100, plannedReps: 5 })), false);
   assert.equal(isOffPlan(set({ reps: 4, plannedWeight: 100, plannedReps: 5 })), true);
@@ -119,25 +109,16 @@ test('지난주 같은 요일 찾기', () => {
   assert.equal(isSameWeekdayLastWeek(new Date(2026, 10, 24, 23).getTime(), now), false);
 });
 
-test('주기화 이름 한 줄', () => {
-  assert.equal(planLabel({ targetRpe: null, block: '근비대', week: ' ', day: '하체' }), '근비대 / 하체');
-  assert.equal(planLabel(undefined), '');
-});
-
 test('증량 폭: 정하지 않으면 단위별 기본값', () => {
   assert.equal(weightStepFor({ unit: 'kg', restTargetSec: 180 }), 2.5);
   assert.equal(weightStepFor({ unit: 'lb', restTargetSec: 180 }), 5);
   assert.equal(weightStepFor({ unit: 'kg', restTargetSec: 180, weightStep: 5 }), 5);
-});
-
-test('RPE 기준 추천 무게는 원판 단위로 반올림한다', () => {
-  assert.equal(roundLoad(113.1, 'kg'), 112.5);
-  assert.equal(roundLoad(113.1, 'lb'), 115);
-  // 1RM 140, 5회 @8은 81.1% = 113.5 → 112.5
-  assert.equal(rpeSuggestion(140, 5, 8, 'kg'), 112.5);
-  assert.equal(rpeSuggestion(140, 5, null, 'kg'), null);
-  assert.equal(rpeSuggestion(null, 5, 8, 'kg'), null);
-  assert.equal(rpeSuggestion(140, null, 8, 'kg'), null);
+  // 직접 적은 값은 0.5부터 쓸 수 있다
+  assert.equal(weightStepFor({ unit: 'kg', restTargetSec: 180, weightStep: 0.5 }), 0.5);
+  assert.equal(weightStepFor({ unit: 'kg', restTargetSec: 180, weightStep: 0.25 }), 2.5);
+  assert.equal(isValidWeightStep(0.5), true);
+  assert.equal(isValidWeightStep(0.4), false);
+  assert.equal(isValidWeightStep(null), false);
 });
 
 test('지난번 기준 추천 무게: 횟수를 채웠을 때만 올린다', () => {
