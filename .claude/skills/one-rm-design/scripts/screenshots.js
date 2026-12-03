@@ -204,6 +204,12 @@ async function launch() {
   await step('설정', async () => {
     await tap(page, '설정 탭');
     await shot(page, '14-settings');
+    await tap(page, '증량 폭');
+    await shot(page, '14a-settings-step');
+    await tap(page, '닫기');
+    await tap(page, '기본 휴식 시간');
+    await shot(page, '14a-settings-rest');
+    await tap(page, '닫기');
   });
   await step('프로필', async () => {
     await tap(page, '프로필');
