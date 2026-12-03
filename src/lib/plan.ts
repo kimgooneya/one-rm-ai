@@ -1,14 +1,11 @@
 import { newId } from './format';
-import { weightFor } from './calc';
-import type { ExerciseEntry, Session, SessionPlan, SetEntry, Settings, Unit } from '../types';
+import type { ExerciseEntry, Session, SetEntry, Settings, Unit } from '../types';
 
 /**
  * 계획과 수행을 구분하는 순수 함수 모음. React Native를 import하지 않는다.
  * 계획값(plannedWeight, plannedReps)은 지난 기록에서 세트를 불러올 때 정해지고,
  * 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다.
  */
-
-export const EMPTY_PLAN: SessionPlan = { targetRpe: null, block: '', week: '', day: '' };
 
 /**
  * 지난 세트를 오늘의 계획 세트로 바꾼다.
@@ -49,12 +46,6 @@ export function planFromSession(source: Session): ExerciseEntry[] {
     }));
 }
 
-/** 복사할 때 이어받는 세션 계획. 목표 RPE, 블록, 운동일 이름은 유지하고 주차 이름은 비운다 */
-export function carriedPlan(source: Session): SessionPlan {
-  const p = source.plan ?? EMPTY_PLAN;
-  return { targetRpe: p.targetRpe, block: p.block, week: '', day: p.day };
-}
-
 /** 계획값이 있는 세트를 계획과 다르게 수행했는지 */
 export function isOffPlan(s: SetEntry): boolean {
   if (!s.done) return false;
@@ -79,32 +70,18 @@ export function isSameWeekdayLastWeek(ts: number, now: number): boolean {
   );
 }
 
-/** 블록 / 주차 / 운동일 이름을 한 줄로 */
-export function planLabel(plan: SessionPlan | undefined): string {
-  if (!plan) return '';
-  return [plan.block, plan.week, plan.day].map((v) => v.trim()).filter(Boolean).join(' / ');
-}
-
-/** 설정에서 고를 수 있는 증량 폭 */
-export const WEIGHT_STEPS: Record<Unit, number[]> = { kg: [1, 1.25, 2.5, 5, 10], lb: [2.5, 5, 10, 20] };
+/** 설정에서 직접 적는 증량 폭의 최솟값 */
+export const MIN_WEIGHT_STEP = 0.5;
 const DEFAULT_WEIGHT_STEP: Record<Unit, number> = { kg: 2.5, lb: 5 };
 
-/** 증량 폭. 정하지 않았으면 단위별 기본값(2.5kg, 5lb) */
+/** 증량 폭으로 쓸 수 있는 값인지 */
+export function isValidWeightStep(v: number | null | undefined): v is number {
+  return v != null && Number.isFinite(v) && v >= MIN_WEIGHT_STEP;
+}
+
+/** 증량 폭. 정하지 않았거나 쓸 수 없는 값이면 단위별 기본값(2.5kg, 5lb) */
 export function weightStepFor(settings: Settings): number {
-  return settings.weightStep ?? DEFAULT_WEIGHT_STEP[settings.unit];
-}
-
-/** 원판으로 맞출 수 있는 무게(2.5kg, 5lb 단위)로 반올림한다 */
-export function roundLoad(weight: number, unit: Unit): number {
-  const plate = DEFAULT_WEIGHT_STEP[unit];
-  return Math.round(weight / plate) * plate;
-}
-
-/** 추정 1RM으로 그 횟수를 목표 RPE에 맞춰 할 때의 추천 무게. 계산할 수 없으면 null */
-export function rpeSuggestion(oneRm: number | null, reps: number | null, targetRpe: number | null, unit: Unit): number | null {
-  if (targetRpe == null) return null;
-  const w = weightFor(oneRm, reps, targetRpe);
-  return w == null ? null : roundLoad(w, unit);
+  return isValidWeightStep(settings.weightStep) ? settings.weightStep : DEFAULT_WEIGHT_STEP[settings.unit];
 }
 
 /**

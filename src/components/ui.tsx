@@ -315,6 +315,22 @@ export function NumInput(props: {
   );
 }
 
+/** 숫자 칸 옆에 단위를 붙인 입력. 체중이나 증량 폭처럼 숫자 하나를 적을 때 쓴다 */
+export function UnitInput(props: {
+  value: number | null;
+  onChange: (v: number | null) => void;
+  unit: string;
+  label: string;
+  placeholder?: string;
+}) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+      <NumInput label={props.label} value={props.value} onChange={props.onChange} placeholder={props.placeholder} style={{ width: 132 }} />
+      <Text style={s.statUnit}>{props.unit}</Text>
+    </View>
+  );
+}
+
 export function TextField(props: {
   value: string;
   onChange: (v: string) => void;

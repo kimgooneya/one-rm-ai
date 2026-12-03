@@ -67,7 +67,8 @@ export interface PreCheck {
   fatigue: number | null;
   soreness: number | null;
   stress: number | null;
-  bodyWeight: number | null;
+  /** 예전 기록에만 있다. 지금은 운동 전에 적지 않고 프로필의 몸 기록(Settings.bodyLog)에 적는다 */
+  bodyWeight?: number | null;
 }
 
 /** 운동 종료 후 입력 */
@@ -77,24 +78,12 @@ export interface PostCheck {
   note: string;
 }
 
-/** 운동 시작 전에 정하는 오늘의 계획. 자동으로 만들어 주지 않고 직접 적는다 */
-export interface SessionPlan {
-  /** 세션 공통 목표 RPE. 세트별 실제 RPE와는 별개다 */
-  targetRpe: number | null;
-  /** 주기화 메모. 예: 근비대 블록 / 3주차 / 하체 */
-  block: string;
-  week: string;
-  day: string;
-}
-
 export interface Session {
   id: string;
   startedAt: number;
   endedAt: number | null;
   pre: PreCheck;
   post: PostCheck | null;
-  /** 예전 기록과 백업 파일에는 없다 */
-  plan?: SessionPlan;
   /**
    * 진행 중인 운동에서 "휴식 중지"를 눌러 휴식 타이머를 멈춘 시각.
    * 그 뒤에 세트를 완료하면 타이머가 다시 흐른다. 저장이 끝난 기록에는 없다.
@@ -115,6 +104,23 @@ export interface Settings {
   theme?: ThemeSetting;
   /** 지난번보다 올릴 때 한 번에 더하는 무게(증량 폭). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */
   weightStep?: number;
+  /** 프로필의 키(cm). 예전 설정과 백업에는 없다 */
+  height?: number | null;
+  /** 날짜별 체중과 골격근량(최신순, 날짜마다 하나). 예전 설정과 백업에는 없다(withProfile이 채운다) */
+  bodyLog?: BodyRecord[];
+  /** 체중을 하나만 두던 때의 값. 불러올 때 bodyLog로 옮기고 지운다 */
+  bodyWeight?: number | null;
+  /** 첫 실행 화면을 마쳤는지. 예전 설정과 백업에는 없다(lib/profile.ts의 withProfile이 채운다) */
+  onboarded?: boolean;
+}
+
+/** 어느 날 잰 몸. 숫자는 표시 단위(unit) 그대로이고 적지 않은 항목은 null이다 */
+export interface BodyRecord {
+  /** 기기 현지 시간의 날짜, YYYY-MM-DD */
+  date: string;
+  weight: number | null;
+  /** 골격근량 */
+  muscle: number | null;
 }
 
 export type ThemeSetting = 'system' | 'dark' | 'light';

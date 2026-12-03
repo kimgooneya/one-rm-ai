@@ -4,7 +4,6 @@ import { Button, Icon, Num, SectionTitle, Stat, Title, s, useNow } from '../comp
 import { DAY_MS, sessionSetCount, sessionVolume, weekStart } from '../lib/calc';
 import { sessionExerciseNames } from '../lib/describe';
 import { fmtDate, fmtDuration, fmtInt, fmtMonthDay, fmtWeekday } from '../lib/format';
-import { planLabel } from '../lib/plan';
 import { useStore } from '../store';
 import { c, r, themed } from '../theme';
 import type { Session } from '../types';
@@ -15,7 +14,6 @@ const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일'];
 export function SessionRow({ session, onPress }: { session: Session; onPress: () => void }) {
   const { exerciseName, settings } = useStore();
   const names = sessionExerciseNames(session, exerciseName);
-  const label = planLabel(session.plan);
   return (
     <Pressable
       onPress={onPress}
@@ -31,11 +29,6 @@ export function SessionRow({ session, onPress }: { session: Session; onPress: ()
         <Text style={[s.text, { fontWeight: '700' }]} numberOfLines={2}>
           {names.length ? names.join(', ') : '기록된 운동 없음'}
         </Text>
-        {!!label && (
-          <Text style={[s.hint, { marginTop: 2 }]} numberOfLines={1}>
-            {label}
-          </Text>
-        )}
         <Text style={[s.hint, { marginTop: 4 }]}>
           {session.endedAt != null && (
             <>

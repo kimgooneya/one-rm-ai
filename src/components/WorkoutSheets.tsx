@@ -15,7 +15,6 @@ export function RpeSheet(props: {
   title: string;
   /** 예: 100kg × 5 */
   summary: string;
-  targetRpe: number | null;
   onPick: (rpe: number | null) => void;
   onClose: () => void;
 }) {
@@ -41,7 +40,6 @@ export function RpeSheet(props: {
                     <Text style={[s.sub, { flex: 1 }, on && { color: c.text }]} numberOfLines={1}>
                       {desc}
                     </Text>
-                    {v === props.targetRpe && <Text style={st.targetTag}>목표</Text>}
                   </Pressable>
                 </View>
               );
@@ -193,5 +191,4 @@ const st = themed(() => ({
     borderColor: 'transparent',
   },
   rpeOptNum: { width: 50, fontSize: 28 },
-  targetTag: { color: c.text, fontSize: 11, fontWeight: '800', borderWidth: 1, borderColor: c.sub, borderRadius: 2, paddingHorizontal: 4 },
 }));

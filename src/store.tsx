@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { BUILTIN_EXERCISES } from './data/exercises';
 import { newId } from './lib/format';
 import { plannedSet } from './lib/plan';
+import { withProfile } from './lib/profile';
 import * as storage from './lib/storage';
 import type {
   BackupFile,
@@ -11,7 +12,6 @@ import type {
   PostCheck,
   PreCheck,
   Session,
-  SessionPlan,
   SetEntry,
   Settings,
 } from './types';
@@ -28,7 +28,7 @@ interface Store {
   sessions: Session[];
   active: Session | null;
   /** exercises는 지난 운동에서 복사한 오늘의 계획. 없으면 빈 운동으로 시작한다 */
-  startSession: (pre: PreCheck, plan: SessionPlan, exercises: ExerciseEntry[]) => void;
+  startSession: (pre: PreCheck, exercises: ExerciseEntry[]) => void;
   updateActive: (fn: (s: Session) => Session) => void;
   finishSession: (post: PostCheck) => string | null;
   discardActive: () => void;
@@ -91,9 +91,13 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     storage
       .loadAll()
       .then((d) => {
-        setSettingsState(d.settings);
+        const sorted = d.sessions.sort(byNewest);
+        // 프로필이 생기기 전부터 쓰던 기기면 설정을 지금 형식으로 맞춰 저장한다
+        const next = withProfile(d.settings, sorted, !!d.active, Date.now());
+        if (next !== d.settings) storage.saveSettings(next).catch((e) => console.error('저장 실패', e));
+        setSettingsState(next);
         setCustom(d.customExercises);
-        setSessions(d.sessions.sort(byNewest));
+        setSessions(sorted);
         setActive(d.active);
       })
       .catch((e) => console.error('기록을 불러오지 못했습니다', e))
@@ -130,8 +134,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startSession = useCallback(
-    (pre: PreCheck, plan: SessionPlan, exercises: ExerciseEntry[]) => {
-      writeActive({ id: newId(), startedAt: Date.now(), endedAt: null, pre, post: null, plan, exercises });
+    (pre: PreCheck, exercises: ExerciseEntry[]) => {
+      writeActive({ id: newId(), startedAt: Date.now(), endedAt: null, pre, post: null, exercises });
     },
     [writeActive],
   );
@@ -187,10 +191,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const restoreBackup = useCallback(async (data: BackupFile) => {
-    await storage.replaceAll(data, sessionsRef.current.map((s) => s.id));
-    setSettingsState(data.settings);
+    const sorted = [...data.sessions].sort(byNewest);
+    const restored = { ...data, settings: withProfile(data.settings, sorted, false, Date.now()) };
+    await storage.replaceAll(restored, sessionsRef.current.map((s) => s.id));
+    setSettingsState(restored.settings);
     setCustom(data.customExercises);
-    setSessions([...data.sessions].sort(byNewest));
+    setSessions(sorted);
   }, []);
 
   const value: Store = {
