@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Chip, Icon, Num, SectionTitle, Title, UnitInput, confirm, notify, s } from '../components/ui';
+import { Chip, Icon, Num, Sheet, Title, UnitInput, confirm, notify, s } from '../components/ui';
 import { DurationWheels } from '../components/Wheel';
 import { exportBackup, pickBackup } from '../lib/backup';
-import { fmtNum } from '../lib/format';
+import { fmtDuration, fmtNum } from '../lib/format';
 import { MIN_WEIGHT_STEP, isValidWeightStep, weightStepFor } from '../lib/plan';
 import { latestBody } from '../lib/profile';
 import { withDefaultRestTarget } from '../lib/rest';
@@ -23,6 +23,14 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
   const bodyWeight = latestBody(settings.bodyLog, 'weight');
   // 적는 중인 증량 폭. 쓸 수 있는 값일 때만 저장한다
   const [stepDraft, setStepDraft] = useState<number | null>(weightStepFor(settings));
+  const [sheet, setSheet] = useState<'step' | 'rest' | null>(null);
+  const step = weightStepFor(settings);
+
+  const closeSheet = () => {
+    // 쓸 수 없는 값을 적다 닫았으면 저장된 값으로 되돌린다
+    setStepDraft(weightStepFor(settings));
+    setSheet(null);
+  };
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -51,107 +59,169 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       <Title>설정</Title>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="프로필"
-        onPress={props.onOpenProfile}
-        style={({ pressed }) => [st.link, pressed && { opacity: 0.6 }]}
-      >
-        <Text style={[s.text, { flex: 1, fontWeight: '700' }]}>프로필</Text>
+      <Group>
+      <Row label="프로필" onPress={props.onOpenProfile}>
         <Text style={s.sub}>
-          체중{' '}
-          <Num style={{ fontSize: 18, color: c.text }}>{bodyWeight != null ? fmtNum(bodyWeight, 2) : '-'}</Num>
+          체중 <Num style={st.value}>{bodyWeight != null ? fmtNum(bodyWeight, 2) : '-'}</Num>
           {bodyWeight != null ? ` ${settings.unit}` : ''}
         </Text>
-        <Icon name="chevron-forward" size={18} color={c.faint} />
-      </Pressable>
+      </Row>
+      </Group>
 
-      <SectionTitle>무게 단위</SectionTitle>
-      <Text style={[s.sub, { marginBottom: 12 }]}>표시 단위만 바뀝니다. 이미 입력한 숫자는 환산되지 않습니다.</Text>
-      <View style={[s.row, { gap: 8 }]}>
-        {(['kg', 'lb'] as const).map((u) => (
-          <Chip key={u} label={u} active={settings.unit === u} onPress={() => {
-              if (u === settings.unit) return;
-              const next = { ...settings, unit: u, weightStep: undefined };
-              setSettings(next);
-              setStepDraft(weightStepFor(next));
-            }}
-          />
-        ))}
-      </View>
+      <Group title="운동">
+      <Row label="무게 단위">
+        <View style={st.choices}>
+          {(['kg', 'lb'] as const).map((u) => (
+            <Chip
+              key={u}
+              label={u}
+              active={settings.unit === u}
+              onPress={() => {
+                if (u === settings.unit) return;
+                const next = { ...settings, unit: u, weightStep: undefined };
+                setSettings(next);
+                setStepDraft(weightStepFor(next));
+              }}
+            />
+          ))}
+        </View>
+      </Row>
+      <Row label="증량 폭" onPress={() => setSheet('step')}>
+        <Text style={s.sub}>
+          <Num style={st.value}>{fmtNum(step, 2)}</Num> {settings.unit}
+        </Text>
+      </Row>
+      <Row label="기본 휴식 시간" onPress={() => setSheet('rest')}>
+        <Num style={st.value}>{fmtDuration(settings.restTargetSec)}</Num>
+      </Row>
+      </Group>
 
-      <SectionTitle>증량 폭</SectionTitle>
-      <Text style={[s.sub, { marginBottom: 12 }]}>
-        운동 중 다음에 할 세트 아래에 지난번 무게에 이만큼 더한 추천 무게가 나옵니다. 지난번 그 세트를 실패 없이 계획한
-        횟수만큼 했을 때만 올리고, 아니면 같은 무게를 추천합니다. 추천을 누르지 않으면 적어 둔 무게를 그대로 씁니다.
-      </Text>
-      <UnitInput
-        key={settings.unit}
-        label="증량 폭"
-        unit={settings.unit}
-        value={stepDraft}
-        onChange={(v) => {
-          setStepDraft(v);
-          if (isValidWeightStep(v)) setSettings({ ...settings, weightStep: v });
-        }}
-      />
-      <Text style={[s.hint, { marginTop: 10 }, !isValidWeightStep(stepDraft) && { color: c.warn }]}>
-        {isValidWeightStep(stepDraft)
-          ? `${MIN_WEIGHT_STEP}${settings.unit}부터 직접 적을 수 있습니다.`
-          : `${MIN_WEIGHT_STEP}${settings.unit} 이상으로 적어 주세요. 지금은 ${fmtNum(weightStepFor(settings), 2)}${settings.unit}을 씁니다.`}
-      </Text>
+      <Group title="화면">
+      <Row label="테마">
+        <View style={st.choices}>
+          {THEMES.map(([key, label]) => (
+            <Chip
+              key={key}
+              label={label}
+              active={(settings.theme ?? 'dark') === key}
+              onPress={() => setSettings({ ...settings, theme: key })}
+            />
+          ))}
+        </View>
+      </Row>
+      </Group>
 
-      <SectionTitle>화면 테마</SectionTitle>
-      <View style={[s.row, { gap: 8 }]}>
-        {THEMES.map(([key, label]) => (
-          <Chip
-            key={key}
-            label={label}
-            active={(settings.theme ?? 'dark') === key}
-            onPress={() => setSettings({ ...settings, theme: key })}
-          />
-        ))}
-      </View>
-
-      <SectionTitle>기본 휴식 시간</SectionTitle>
-      <Text style={[s.sub, { marginBottom: 12 }]}>
-        세트를 완료하면 이 시간에서 줄어드는 휴식 타이머가 뜨고, 0:00이 되면 알람이 울립니다. 다른 앱을 보고 있거나 화면이
-        꺼져 있으면 알림으로 알려 줍니다. 운동마다 다르게 하려면 휴식 타이머나 운동 옵션에서 시간을 굴려 바꿉니다. 따로
-        바꾸지 않은 운동은 이 시간을 씁니다.
-      </Text>
-      <DurationWheels
-        label="기본 휴식 시간"
-        value={settings.restTargetSec}
-        onChange={(sec) => setSettings(withDefaultRestTarget(settings, sec))}
-      />
-
-      <SectionTitle right={`기록 ${sessions.length}개`}>백업</SectionTitle>
-      <Text style={[s.sub, { marginBottom: 12 }]}>
+      <Group title="백업" right={`기록 ${sessions.length}개`}>
+      <Row label="기록 내보내기" disabled={busy} onPress={() => run(() => exportBackup(buildBackup()))} />
+      <Row label="백업 파일에서 가져오기" disabled={busy || !!active} onPress={onImport} />
+      </Group>
+      <Text style={[s.hint, { marginTop: 12, lineHeight: 18 }]}>
         기록은 이 기기에만 저장됩니다. 앱을 지우거나 기기를 바꾸면 사라지므로 주기적으로 파일로 내보내 두세요.
+        {active ? ' 가져오기는 진행 중인 운동을 끝낸 뒤에 할 수 있습니다.' : ''}
       </Text>
-      <Button label="기록 내보내기" kind="secondary" disabled={busy} onPress={() => run(() => exportBackup(buildBackup()))} />
-      <Button
-        label="백업 파일에서 가져오기"
-        kind="secondary"
-        disabled={busy || !!active}
-        style={{ marginTop: 8 }}
-        onPress={onImport}
-      />
-      {!!active && <Text style={[s.sub, { marginTop: 8 }]}>진행 중인 운동을 끝낸 뒤에 가져올 수 있습니다.</Text>}
+
+      <Sheet visible={sheet === 'step'} onClose={closeSheet} title="증량 폭">
+        <UnitInput
+          key={settings.unit}
+          label="증량 폭"
+          unit={settings.unit}
+          value={stepDraft}
+          onChange={(v) => {
+            setStepDraft(v);
+            if (isValidWeightStep(v)) setSettings({ ...settings, weightStep: v });
+          }}
+        />
+        <Text style={[s.hint, { marginTop: 10 }, !isValidWeightStep(stepDraft) && { color: c.warn }]}>
+          {isValidWeightStep(stepDraft)
+            ? `${MIN_WEIGHT_STEP}${settings.unit}부터 직접 적을 수 있습니다.`
+            : `${MIN_WEIGHT_STEP}${settings.unit} 이상으로 적어 주세요. 지금은 ${fmtNum(step, 2)}${settings.unit}을 씁니다.`}
+        </Text>
+        <Text style={st.about}>
+          운동 중 다음에 할 세트 아래에 지난번 무게에 이만큼 더한 추천 무게가 나옵니다. 지난번 그 세트를 실패 없이 계획한
+          횟수만큼 했을 때만 올리고, 아니면 같은 무게를 추천합니다.
+        </Text>
+      </Sheet>
+
+      <Sheet visible={sheet === 'rest'} onClose={closeSheet} title="기본 휴식 시간">
+        <DurationWheels
+          label="기본 휴식 시간"
+          value={settings.restTargetSec}
+          onChange={(sec) => setSettings(withDefaultRestTarget(settings, sec))}
+        />
+        <Text style={st.about}>
+          세트를 완료하면 이 시간에서 줄어드는 휴식 타이머가 뜨고, 0:00이 되면 알람이 울립니다. 운동마다 다르게 하려면 휴식
+          타이머나 운동 옵션에서 바꿉니다. 따로 바꾸지 않은 운동은 이 시간을 씁니다.
+        </Text>
+      </Sheet>
     </ScrollView>
   );
 }
 
+/**
+ * 설정 묶음: 이름, 그 아래 굵은 초크 줄, 가는 괘선으로 나뉜 줄들.
+ * 묶음의 끝에는 줄을 긋지 않고 여백으로 다음 묶음과 띄운다.
+ */
+function Group(props: { title?: string; right?: string; children: React.ReactNode }) {
+  return (
+    <View style={[st.group, !props.title && { marginTop: 16 }]}>
+      {!!props.title && (
+        <View style={st.groupHead}>
+          <Text style={st.groupTitle}>{props.title}</Text>
+          {!!props.right && <Text style={s.hint}>{props.right}</Text>}
+        </View>
+      )}
+      <View style={s.headRule} />
+      {React.Children.toArray(props.children).map((child, i) => (
+        <View key={i} style={i > 0 && st.divider}>
+          {child}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/**
+ * 설정 한 줄: 왼쪽에 이름, 오른쪽에 지금 값이나 고르는 버튼.
+ * onPress가 있으면 줄 전체가 눌리고 오른쪽 끝에 화살표가 붙는다.
+ */
+function Row(props: { label: string; onPress?: () => void; disabled?: boolean; children?: React.ReactNode }) {
+  const inner = (
+    <>
+      <Text style={st.label} numberOfLines={1}>
+        {props.label}
+      </Text>
+      {props.children}
+      {props.onPress && <Icon name="chevron-forward" size={18} color={c.faint} />}
+    </>
+  );
+  if (!props.onPress) return <View style={st.row}>{inner}</View>;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      accessibilityState={{ disabled: !!props.disabled }}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      style={({ pressed }) => [st.row, pressed && { opacity: 0.6 }, props.disabled && { opacity: 0.35 }]}
+    >
+      {inner}
+    </Pressable>
+  );
+}
+
 const st = themed(() => ({
-  // 다른 화면으로 들어가는 줄
-  link: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    minHeight: 52,
-    marginTop: 16,
-    borderTopWidth: 1,
-    borderBottomWidth: 1,
-    borderColor: c.border,
+    minHeight: 56,
   },
+  group: { marginTop: 36 },
+  groupHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  groupTitle: { color: c.text, fontSize: 22, fontWeight: '900', letterSpacing: -0.4 },
+  divider: { borderTopWidth: 1, borderColor: c.border },
+  label: { flex: 1, minWidth: 0, color: c.text, fontSize: 16, fontWeight: '700' },
+  value: { fontSize: 20, color: c.text },
+  choices: { flexDirection: 'row', gap: 6 },
+  about: { color: c.sub, fontSize: 13, lineHeight: 20, marginTop: 20 },
 }));
