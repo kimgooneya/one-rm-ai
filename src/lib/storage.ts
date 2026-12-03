@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { BackupFile, Exercise, Session, Settings } from '../types';
+import { normalizeExercise } from './muscles';
 
 // 세션은 하나씩 별도 키로 저장한다. 안드로이드는 키 하나의 값이 약 2MB를 넘으면 읽지 못한다.
 const K_SETTINGS = 'settings';
@@ -44,7 +45,7 @@ export async function loadAll(): Promise<Loaded> {
       // 손상된 항목은 건너뛴다
     }
   }
-  return { settings: { ...DEFAULT_SETTINGS, ...settings }, customExercises, sessions, active };
+  return { settings: { ...DEFAULT_SETTINGS, ...settings }, customExercises: customExercises.map(normalizeExercise), sessions, active };
 }
 
 export const saveSettings = (s: Settings) => AsyncStorage.setItem(K_SETTINGS, JSON.stringify(s));

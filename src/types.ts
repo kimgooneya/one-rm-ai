@@ -16,8 +16,11 @@ export type MuscleGroup =
 export interface Exercise {
   id: string;
   name: string;
-  muscle: MuscleGroup;
+  /** 이 운동으로 세트를 세는 부위. 하나 이상이고, 부위마다 세트를 하나씩 센다 */
+  muscles: MuscleGroup[];
   custom?: boolean;
+  /** 사용자가 지운 운동. 운동 선택 목록에서만 빠지고, 지난 기록에 이름과 부위가 남도록 저장은 해 둔다 */
+  deleted?: boolean;
 }
 
 export interface SetEntry {
@@ -100,6 +103,8 @@ export interface Settings {
   restTargetSec: number;
   /** 운동(exerciseId)마다 따로 정한 휴식 시간(초). 여기 없는 운동은 기본값을 쓴다. 예전 설정과 백업에는 없다 */
   restByExercise?: Record<string, number>;
+  /** 운동(exerciseId)마다 사용자가 고친 부위. 여기 없는 운동은 원래 부위를 쓴다. 예전 설정과 백업에는 없다 */
+  musclesByExercise?: Record<string, MuscleGroup[]>;
   /** 화면 테마. 'system'은 기기의 화면 모드를 따른다. 예전 설정과 백업에는 없고, 없으면 어두운 테마다 */
   theme?: ThemeSetting;
   /** 지난번보다 올릴 때 한 번에 더하는 무게(증량 폭). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */
