@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BUILTIN_EXERCISES } from './data/exercises';
+import { resumeSession } from './lib/duration';
 import { newId } from './lib/format';
 import { applyMuscleEdits, cleanMuscles } from './lib/muscles';
 import { plannedSet } from './lib/plan';
@@ -199,8 +200,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         .map((x) => ({ ...x, sets: x.sets.filter((s) => s.done) }))
         .filter((x) => x.sets.length > 0);
       // 휴식 타이머 상태는 진행 중에만 쓰므로 기록에는 남기지 않는다
-      const { restStoppedAt: _rest, ...kept } = cur;
-      const done: Session = { ...kept, exercises, endedAt: Date.now(), post };
+      // 일시 중지한 채로 끝냈으면 멈춰 있던 시간까지 빼고 저장한다
+      const now = Date.now();
+      const { restStoppedAt: _rest, ...kept } = resumeSession(cur, now);
+      const done: Session = { ...kept, exercises, endedAt: now, post };
       const next = [done, ...sessionsRef.current].sort(byNewest);
       sessionsRef.current = next;
       setSessions(next);

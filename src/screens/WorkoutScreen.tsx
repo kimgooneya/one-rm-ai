@@ -8,6 +8,7 @@ import { EntryOptionsSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } f
 import { Button, IconButton, Num, Sheet, confirm, haptic, s, useNow } from '../components/ui';
 import { exerciseHistory, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
+import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../lib/duration';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
 import { entryProgress, overloadSuggestion, weightStepFor } from '../lib/plan';
@@ -19,9 +20,12 @@ import type { ExerciseEntry, Session, SetEntry } from '../types';
 
 type SetRef = { entryId: string; setId: string };
 
-function Elapsed({ startedAt }: { startedAt: number }) {
+/** 운동 시간. 일시 중지하면 멈춘 시간에 서 있고 흐려진다 */
+function Elapsed({ session }: { session: Session }) {
   const now = useNow(1000);
-  return <Num style={st.timer}>{fmtDuration((now - startedAt) / 1000)}</Num>;
+  return (
+    <Num style={[st.timer, isPaused(session) && { color: c.faint }]}>{fmtDuration(sessionDurationSec(session, now))}</Num>
+  );
 }
 
 /**
@@ -169,6 +173,8 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       return;
     }
     const now = Date.now();
+    // 멈춰 둔 채로 세트를 끝내면 운동을 다시 시작한 것이다
+    updateActive((ses) => resumeSession(ses, now));
     patchSet(entryId, set.id, { done: true, completedAt: now, restSec: restSecBefore(active, now) });
     haptic('tap');
     // 본운동 세트는 완료하면서 바로 RPE를 고르게 한다
@@ -178,6 +184,12 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   // 휴식을 끝낸다. 휴식 타이머는 다음 세트를 완료할 때 다시 시작한다
   const stopRest = () => {
     updateActive((ses) => ({ ...ses, restStoppedAt: Date.now() }));
+    haptic('tap');
+  };
+
+  const paused = isPaused(active);
+  const togglePause = () => {
+    updateActive((ses) => (isPaused(ses) ? resumeSession(ses, Date.now()) : pauseSession(ses, Date.now())));
     haptic('tap');
   };
 
@@ -223,11 +235,22 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
     <View style={{ flex: 1 }}>
       <View style={st.header}>
         <IconButton name="chevron-down" label="홈으로" onPress={props.onBack} color={c.text} size={26} />
-        <View style={{ alignItems: 'center' }}>
-          <Elapsed startedAt={active.startedAt} />
-          <Text style={s.hint}>
-            {allSets.length ? `${doneCount}/${allSets.length}세트 완료` : '운동 시간'}
-          </Text>
+        {/* 왼쪽에 버튼과 같은 폭의 빈칸을 두어 시간이 가운데에 오게 한다 */}
+        <View style={[s.row, { alignItems: 'center' }]}>
+          <View style={{ width: 44 }} />
+          <View style={{ alignItems: 'center' }}>
+            <Elapsed session={active} />
+            <Text style={s.hint}>
+              {paused ? '일시 중지' : allSets.length ? `${doneCount}/${allSets.length}세트 완료` : '운동 시간'}
+            </Text>
+          </View>
+          <IconButton
+            name={paused ? 'play' : 'pause'}
+            label={paused ? '운동 시간 다시 시작' : '운동 시간 일시 중지'}
+            onPress={togglePause}
+            color={paused ? c.text : c.sub}
+            size={22}
+          />
         </View>
         <Button label="운동 종료" kind="secondary" small onPress={props.onFinish} />
       </View>

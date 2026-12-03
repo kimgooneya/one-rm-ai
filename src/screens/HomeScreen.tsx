@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Icon, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
 import { DAY_MS, sessionSetCount, sessionVolume, weekStart } from '../lib/calc';
 import { sessionExerciseNames } from '../lib/describe';
+import { isPaused, sessionDurationSec } from '../lib/duration';
 import { fmtDate, fmtDuration, fmtInt, fmtMonthDay, fmtWeekday } from '../lib/format';
 import { useStore } from '../store';
 import { c, r, themed } from '../theme';
@@ -32,7 +33,7 @@ export function SessionRow({ session, onPress }: { session: Session; onPress: ()
         <Text style={[s.hint, { marginTop: 4 }]}>
           {session.endedAt != null && (
             <>
-              <Num style={st.meta}>{fmtDuration((session.endedAt - session.startedAt) / 1000)}</Num>
+              <Num style={st.meta}>{fmtDuration(sessionDurationSec(session) ?? 0)}</Num>
               {'  ·  '}
             </>
           )}
@@ -65,9 +66,9 @@ export function HomeScreen(props: { onStart: () => void; onResume: () => void; o
       {active ? (
         // 진행 중인 운동은 화면에서 가장 밝은 것이어야 한다. 초크색으로 뒤집어 칠한다
         <View style={st.live}>
-          <Text style={{ color: c.ink, fontSize: 13, fontWeight: '800' }}>진행 중인 운동</Text>
+          <Text style={{ color: c.ink, fontSize: 13, fontWeight: '800' }}>{isPaused(active) ? '일시 중지한 운동' : '진행 중인 운동'}</Text>
           <Num bold style={{ color: c.ink, fontSize: 64, lineHeight: 66, marginTop: 2 }}>
-            {fmtDuration((now - active.startedAt) / 1000)}
+            {fmtDuration(sessionDurationSec(active, now))}
           </Num>
           <Text style={{ color: c.ink, opacity: 0.7, fontSize: 13, marginBottom: 14 }}>
             운동 {active.exercises.length}개 · 완료한 세트{' '}
