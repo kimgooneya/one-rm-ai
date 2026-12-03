@@ -5,6 +5,9 @@ export const WEIGHT_FRACTIONS = [0, 0.25, 0.5, 0.75];
 /** 무게 휠의 정수 칸은 0부터 이 값까지 */
 export const WEIGHT_WHOLE_MAX = 999;
 
+/** 횟수 휠은 0부터 이 값까지 */
+export const REPS_MAX = 100;
+
 /** 무게를 정수 칸과 소수 칸 번호로 나눈다. 0.25 간격에 없는 값은 가까운 칸으로 간다 */
 export function splitWeight(weight: number | null): { whole: number; frac: number } {
   const n = WEIGHT_FRACTIONS.length;

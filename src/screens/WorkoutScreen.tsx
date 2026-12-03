@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { SetRow } from '../components/SetRow';
 import { DurationWheels } from '../components/Wheel';
-import { EntryOptionsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
+import { EntryOptionsSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
 import { Button, IconButton, Num, Sheet, confirm, haptic, s, useNow } from '../components/ui';
 import { exerciseHistory, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
@@ -111,14 +111,14 @@ function RestTimer(props: { session: Session; next: string | null; blocked: bool
   );
 }
 
-/** 무게가 비어 있는 세트의 휠이 시작할 무게: 바로 앞 세트, 없으면 지난 기록의 같은 순서 세트 */
-function weightStart(entry: ExerciseEntry, set: SetEntry, prev: ExerciseEntry | undefined): number {
+/** 무게나 횟수가 비어 있는 세트의 휠이 시작할 값: 바로 앞 세트, 없으면 지난 기록의 같은 순서 세트 */
+function wheelStart(key: 'weight' | 'reps', entry: ExerciseEntry, set: SetEntry, prev: ExerciseEntry | undefined): number {
   const i = entry.sets.indexOf(set);
   for (let k = i - 1; k >= 0; k--) {
-    const w = entry.sets[k].weight;
-    if (w != null) return w;
+    const v = entry.sets[k][key];
+    if (v != null) return v;
   }
-  return prev?.sets[i]?.weight ?? 0;
+  return prev?.sets[i]?.[key] ?? 0;
 }
 
 export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void; onDiscarded: () => void }) {
@@ -135,6 +135,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const [rpeFor, setRpeFor] = useState<SetRef | null>(null);
   const [detailFor, setDetailFor] = useState<SetRef | null>(null);
   const [weightFor, setWeightFor] = useState<SetRef | null>(null);
+  const [repsFor, setRepsFor] = useState<SetRef | null>(null);
   const [optionsFor, setOptionsFor] = useState<string | null>(null);
 
   // 운동별 지난 기록과 역대 최고 e1RM
@@ -198,6 +199,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const rpeTarget = find(rpeFor);
   const detailTarget = find(detailFor);
   const weightTarget = find(weightFor);
+  const repsTarget = find(repsFor);
   const optionsEntry = active.exercises.find((x) => x.id === optionsFor) ?? null;
 
   const u = settings.unit;
@@ -301,6 +303,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                     onChange={(patch) => patchSet(entry.id, set.id, patch)}
                     onToggleDone={() => toggleDone(entry.id, set)}
                     onOpenWeight={() => setWeightFor({ entryId: entry.id, setId: set.id })}
+                    onOpenReps={() => setRepsFor({ entryId: entry.id, setId: set.id })}
                     onOpenDetail={() => setDetailFor({ entryId: entry.id, setId: set.id })}
                     onOpenRpe={() => setRpeFor({ entryId: entry.id, setId: set.id })}
                   />
@@ -352,12 +355,23 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         set={weightTarget?.set ?? null}
         title={weightTarget ? `무게 · ${exerciseName(weightTarget.entry.exerciseId)} ${setNo(weightTarget)}세트` : '무게'}
         unit={u}
-        start={weightTarget ? weightStart(weightTarget.entry, weightTarget.set, refs.get(weightTarget.entry.exerciseId)?.prev?.entry) : 0}
+        start={weightTarget ? wheelStart('weight', weightTarget.entry, weightTarget.set, refs.get(weightTarget.entry.exerciseId)?.prev?.entry) : 0}
         onPick={(weight) => {
           if (weightTarget) patchSet(weightTarget.entry.id, weightTarget.set.id, { weight });
           setWeightFor(null);
         }}
         onClose={() => setWeightFor(null)}
+      />
+
+      <RepsSheet
+        set={repsTarget?.set ?? null}
+        title={repsTarget ? `횟수 · ${exerciseName(repsTarget.entry.exerciseId)} ${setNo(repsTarget)}세트` : '횟수'}
+        start={repsTarget ? wheelStart('reps', repsTarget.entry, repsTarget.set, refs.get(repsTarget.entry.exerciseId)?.prev?.entry) : 0}
+        onPick={(reps) => {
+          if (repsTarget) patchSet(repsTarget.entry.id, repsTarget.set.id, { reps });
+          setRepsFor(null);
+        }}
+        onClose={() => setRepsFor(null)}
       />
 
       <SetDetailSheet

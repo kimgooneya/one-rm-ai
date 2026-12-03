@@ -4,7 +4,7 @@ import { EQUIPMENT, RPE_OPTIONS, SET_TYPES, SET_TYPE_LABEL } from '../data/exerc
 import { c, r, rpeColor, themed } from '../theme';
 import type { ExerciseEntry, SetEntry } from '../types';
 import { Button, Chip, Label, Num, Sheet, TextField, s } from './ui';
-import { DurationWheels, WeightWheels } from './Wheel';
+import { DurationWheels, RepsWheel, WeightWheels } from './Wheel';
 
 /** 운동 중 화면에서 여는 시트들. 대상이 null이면 닫힌 상태다 */
 
@@ -85,6 +85,34 @@ export function WeightSheet(props: {
         <View>
           <View style={{ alignSelf: 'center' }}>
             <WeightWheels label="무게" value={draft} onChange={setDraft} unit={props.unit} />
+          </View>
+          <Button label="확인" large style={{ marginTop: 16 }} onPress={() => props.onPick(draft)} />
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
+/** 세트의 횟수를 굴려서 고른다. 무게 창과 같은 방식이다 */
+export function RepsSheet(props: {
+  set: SetEntry | null;
+  title: string;
+  start: number;
+  onPick: (reps: number) => void;
+  onClose: () => void;
+}) {
+  const { set } = props;
+  const [draft, setDraft] = useState(0);
+  useEffect(() => {
+    if (set) setDraft(set.reps ?? props.start);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set?.id]);
+  return (
+    <Sheet visible={!!set} onClose={props.onClose} title={props.title}>
+      {set && (
+        <View>
+          <View style={{ alignSelf: 'center' }}>
+            <RepsWheel label="횟수" value={draft} onChange={setDraft} />
           </View>
           <Button label="확인" large style={{ marginTop: 16 }} onPress={() => props.onPick(draft)} />
         </View>

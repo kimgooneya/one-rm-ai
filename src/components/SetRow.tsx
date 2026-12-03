@@ -4,9 +4,9 @@ import { SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import { setE1rm } from '../lib/calc';
 import { setDetails, setSummary } from '../lib/describe';
 import { fmtNum } from '../lib/format';
-import { c, f, r, rpeColor, themed } from '../theme';
+import { c, r, rpeColor, themed } from '../theme';
 import type { SetEntry, Unit } from '../types';
-import { Icon, Num, NumInput, PrBadge, haptic, s } from './ui';
+import { Icon, Num, PrBadge, haptic, s } from './ui';
 
 /** 운동 중 화면의 세트 한 줄: 번호, 무게, 횟수, RPE, 완료 표시와 그 아래 보조 문구 */
 export function SetRow(props: {
@@ -25,6 +25,8 @@ export function SetRow(props: {
   onToggleDone?: () => void;
   /** 무게를 굴려서 고르는 창을 연다 */
   onOpenWeight: () => void;
+  /** 횟수를 굴려서 고르는 창을 연다 */
+  onOpenReps: () => void;
   onOpenDetail: () => void;
   onOpenRpe: () => void;
 }) {
@@ -61,14 +63,14 @@ export function SetRow(props: {
         >
           <Num style={{ fontSize: 28, color: set.weight == null ? c.faint : ink }}>{set.weight == null ? '0' : fmtNum(set.weight, 2)}</Num>
         </Pressable>
-        <NumInput
-          label={`${no}번 세트 횟수`}
-          integer
-          value={set.reps}
-          onChange={(v) => props.onChange({ reps: v })}
-          placeholder="0"
-          style={[st.numCell, cell, { color: ink }]}
-        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${no}번 세트 횟수`}
+          onPress={props.onOpenReps}
+          style={[st.repsBtn, cell]}
+        >
+          <Num style={{ fontSize: 28, color: set.reps == null ? c.faint : ink }}>{set.reps ?? '0'}</Num>
+        </Pressable>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${no}번 세트 RPE`}
@@ -128,7 +130,7 @@ const st = themed(() => ({
   setBlock: { paddingVertical: 3 },
   typeBtn: { width: 36, height: 52, alignItems: 'center', justifyContent: 'center' },
   typeTag: { color: c.faint, fontSize: 10, fontWeight: '700', marginTop: -2 },
-  numCell: { flex: 1, minWidth: 0, height: 52, paddingHorizontal: 4, fontSize: 28, fontFamily: f.num },
+  repsBtn: { flex: 1, minWidth: 0, height: 52, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
   cellTodo: { backgroundColor: c.card },
   cellDone: { backgroundColor: 'transparent' },
   weightBtn: { flex: 1.25, minWidth: 0, height: 52, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
