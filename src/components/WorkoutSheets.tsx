@@ -150,26 +150,26 @@ export function SetDetailSheet(props: {
 export function EntryOptionsSheet(props: {
   entry: ExerciseEntry | null;
   title: string;
-  /** 이 운동의 휴식 시간(초) */
-  restTarget: number;
-  onRestTarget: (sec: number) => void;
+  /** 이 운동의 휴식 시간(초). 저장된 기록을 고칠 때는 넘기지 않고, 그러면 휴식 시간 항목이 없다 */
+  restTarget?: number;
+  onRestTarget?: (sec: number) => void;
   onChange: (fn: (x: ExerciseEntry) => ExerciseEntry) => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
-  const { entry, onChange } = props;
+  const { entry, onChange, restTarget, onRestTarget } = props;
   return (
     <Sheet visible={!!entry} onClose={props.onClose} title={props.title}>
       {entry && (
         <View style={{ gap: 14 }}>
-          <View>
+          {restTarget != null && onRestTarget && <View>
             <Label>휴식 시간</Label>
-            <DurationWheels label="휴식 시간" value={props.restTarget} onChange={props.onRestTarget} />
+            <DurationWheels label="휴식 시간" value={restTarget} onChange={onRestTarget} />
             <Text style={[s.sub, { marginTop: 6 }]}>
               이 운동의 세트를 끝내면 이 시간에서 줄어드는 타이머가 뜨고, 0:00이 되면 알람이 울립니다. 다음에 이 운동을 할 때도
               그대로 씁니다.
             </Text>
-          </View>
+          </View>}
           <View>
             <Label>변형 (바 위치, 스탠스, 그립, 정지 여부 등)</Label>
             <TextField

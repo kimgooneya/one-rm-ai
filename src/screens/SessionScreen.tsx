@@ -18,7 +18,7 @@ import { useStore } from '../store';
 import { c, f, rpeColor, themed } from '../theme';
 import type { MuscleGroup } from '../types';
 
-export function SessionScreen(props: { id: string; onBack: () => void }) {
+export function SessionScreen(props: { id: string; onBack: () => void; onEdit: () => void }) {
   const { sessions, exerciseById, exerciseName, settings, deleteSession } = useStore();
   const session = sessions.find((x) => x.id === props.id);
   if (!session) {
@@ -52,7 +52,10 @@ export function SessionScreen(props: { id: string; onBack: () => void }) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-      <IconButton name="chevron-back" label="뒤로" onPress={props.onBack} color={c.text} size={26} style={{ marginLeft: -10 }} />
+      <View style={[s.row, { justifyContent: 'space-between' }]}>
+        <IconButton name="chevron-back" label="뒤로" onPress={props.onBack} color={c.text} size={26} style={{ marginLeft: -10 }} />
+        <Button label="기록 수정" kind="secondary" small onPress={props.onEdit} />
+      </View>
       <Title>{fmtDate(session.startedAt)}</Title>
       <Text style={[s.sub, { marginTop: 2, marginBottom: 20 }]}>
         {`${fmtTime(session.startedAt)} 시작`}
