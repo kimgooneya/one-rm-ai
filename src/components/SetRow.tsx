@@ -22,6 +22,8 @@ export function SetRow(props: {
   suggestions?: { label: string; weight: number }[];
   onChange: (patch: Partial<SetEntry>) => void;
   onToggleDone: () => void;
+  /** 무게를 굴려서 고르는 창을 연다 */
+  onOpenWeight: () => void;
   onOpenDetail: () => void;
   onOpenRpe: () => void;
 }) {
@@ -49,13 +51,14 @@ export function SetRow(props: {
           <Num style={{ fontSize: 20, color: warm ? c.faint : c.sub }}>{no}</Num>
           {set.type !== 'work' && <Text style={st.typeTag}>{SET_TYPE_SHORT[set.type]}</Text>}
         </Pressable>
-        <NumInput
-          label={`${no}번 세트 무게`}
-          value={set.weight}
-          onChange={(v) => props.onChange({ weight: v })}
-          placeholder="0"
-          style={[st.numCell, cell, { flex: 1.25, color: ink }]}
-        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`${no}번 세트 무게`}
+          onPress={props.onOpenWeight}
+          style={[st.weightBtn, cell]}
+        >
+          <Num style={{ fontSize: 28, color: set.weight == null ? c.faint : ink }}>{set.weight == null ? '0' : fmtNum(set.weight, 2)}</Num>
+        </Pressable>
         <NumInput
           label={`${no}번 세트 횟수`}
           integer
@@ -126,6 +129,7 @@ const st = themed(() => ({
   numCell: { flex: 1, minWidth: 0, height: 52, paddingHorizontal: 4, fontSize: 28, fontFamily: f.num },
   cellTodo: { backgroundColor: c.card },
   cellDone: { backgroundColor: 'transparent' },
+  weightBtn: { flex: 1.25, minWidth: 0, height: 52, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
   rpeBtn: { width: 58, height: 52, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center' },
   suggest: {
     flexDirection: 'row',

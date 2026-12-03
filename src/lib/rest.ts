@@ -1,6 +1,5 @@
 import type { Session, Settings } from '../types';
 
-export const REST_STEP = 30;
 export const REST_MIN = 30;
 export const REST_MAX = 900;
 
