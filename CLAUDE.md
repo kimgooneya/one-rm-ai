@@ -32,7 +32,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 내비게이션 라이브러리를 쓰지 않는다. `App.tsx`의 `Root`가 `tab`과 `route` 상태로 화면을 고르고, 각 화면은 `onBack`, `onFinish` 같은 콜백으로만 이동을 요청한다. 화면을 추가하면 `Route` 타입, 본문 분기, 안드로이드 뒤로 가기 처리(`BackHandler`) 세 곳을 함께 고친다.
 
-운동 흐름은 `checkin`(운동 전 입력) → `workout` → `finish`(운동 후 입력) → `session`(저장된 기록 상세) 순서다. `profile`은 설정 탭에서 들어가는 프로필 화면이다. `edit`은 기록 상세에서 들어가는 기록 수정 화면(`SessionEditScreen.tsx`)이다. 고친 내용을 화면이 들고 있다가 "저장"을 누르면 `updateSession`으로 반영한다. 세트 줄과 시트는 운동 중 화면의 것(`SetRow`, `WorkoutSheets.tsx`)을 함께 쓰고, `SetRow`에 `onToggleDone`을 넘기지 않으면 완료 버튼이 없는 수정용 줄이 된다. 여기서 더하는 세트는 `done: true`로 만든다.
+운동 흐름은 `checkin`(운동 전 입력) → `workout` → `finish`(운동 후 입력) → `session`(저장된 기록 상세) 순서다. `profile`은 설정 탭에서 들어가는 프로필 화면이다. `edit`은 기록 상세에서 들어가는 기록 수정 화면(`SessionEditScreen.tsx`)이다. 고친 내용을 화면이 들고 있다가 "저장"을 누르면 `updateSession`으로 반영한다. 세트 줄과 시트(무게를 굴려 고르는 창 포함)는 운동 중 화면의 것(`SetRow`, `WorkoutSheets.tsx`)을 함께 쓰고, `SetRow`에 `onToggleDone`을 넘기지 않으면 완료 버튼이 없는 수정용 줄이 된다. 여기서 더하는 세트는 `done: true`로 만든다.
 
 처음 설치하면 `Settings.onboarded`가 없어서 `Root`가 다른 화면 대신 첫 실행 화면(`WelcomeScreen.tsx`)을 보여 준다.
 
@@ -60,6 +60,8 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 `src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. 운동 중 다음에 할 세트 아래에 뜨는 추천 무게도 여기서 계산한다. `overloadSuggestion`이 지난번 같은 순서 세트에 증량 폭(`Settings.weightStep`, 없으면 `weightStepFor`의 기본값)을 더해 구한다. 증량 폭은 설정에서 직접 적고 `MIN_WEIGHT_STEP`(0.5) 이상만 저장한다. 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다. 예전 기록에는 지금은 쓰지 않는 `plan`(세션 목표 RPE, 블록·주차·운동일 이름)이 남아 있을 수 있는데 읽지 않는다.
 
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.
+
+무게와 휴식 시간은 `src/components/Wheel.tsx`의 휠을 굴려 고른다(`ScrollView`로 만들어 웹에서도 굴러간다. 웹에는 칸에 맞춰 멈추는 기능이 없어 멈춘 뒤에 가까운 칸으로 옮긴다). 값과 칸 번호를 바꾸는 순수 함수는 `src/lib/wheel.ts`에 있다(테스트는 `tests/wheel.test.ts`). 휠의 칸마다 `무게 105`, `휴식 시간 분 3` 같은 `accessibilityLabel`이 붙어 있어 브라우저 자동화에서는 칸을 눌러 고를 수 있다.
 
 `src/lib/rest.ts`는 휴식 타이머의 순수 함수 모음이다(테스트는 `tests/rest.test.ts`). 휴식 시간은 운동마다 따로 둘 수 있고(`Settings.restByExercise`, 없으면 기본값 `restTargetSec`), 마지막으로 완료한 세트의 운동 것을 쓴다. 세트를 끝내면 운동 중 화면에 이 시간에서 줄어드는 타이머 창(`WorkoutScreen.tsx`의 `RestTimer`)이 뜬다. "휴식 중지"를 누르면 `Session.restStoppedAt`에 시각을 적어 타이머를 끝내고, 다음 세트를 완료하면 다시 시작한다. 운동 중 화면이 떠 있을 때의 알람 소리는 `src/lib/alarm.ts`(expo-audio)가 내고, 그 밖의 경우는 `App.tsx`가 휴식이 끝나는 시각에 맞춰 예약해 둔 로컬 알림(`src/lib/restNotification.ts`, expo-notifications)이 울린다. 웹에는 알림이 없어 `restNotification.web.ts`의 빈 함수를 쓴다.
 

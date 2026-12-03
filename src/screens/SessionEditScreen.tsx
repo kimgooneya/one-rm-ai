@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { SetRow } from '../components/SetRow';
-import { EntryOptionsSheet, RpeSheet, SetDetailSheet } from '../components/WorkoutSheets';
+import { EntryOptionsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
 import { Button, IconButton, Label, NumInput, Scale, SectionTitle, TextField, confirm, s } from '../components/ui';
 import { entryTags, setSummary } from '../lib/describe';
 import { fmtDate } from '../lib/format';
@@ -30,6 +30,7 @@ export function SessionEditScreen(props: {
   const [picker, setPicker] = useState(false);
   const [rpeFor, setRpeFor] = useState<SetRef | null>(null);
   const [detailFor, setDetailFor] = useState<SetRef | null>(null);
+  const [weightFor, setWeightFor] = useState<SetRef | null>(null);
   const [optionsFor, setOptionsFor] = useState<string | null>(null);
 
   const dirty = draft !== original;
@@ -81,10 +82,15 @@ export function SessionEditScreen(props: {
     const set = entry && entry.sets.find((v) => v.id === ref!.setId);
     return entry && set ? { entry, set } : null;
   };
+  const setNo = (t: { entry: ExerciseEntry; set: SetEntry }) => t.entry.sets.indexOf(t.set) + 1;
   const rpeTarget = find(rpeFor);
   const detailTarget = find(detailFor);
+  const weightTarget = find(weightFor);
+  // 무게가 빈 세트는 같은 운동에서 바로 앞에 적힌 무게에서 고르기 시작한다
+  const weightStart = weightTarget
+    ? weightTarget.entry.sets.slice(0, setNo(weightTarget) - 1).reduce((w, v) => v.weight ?? w, 0)
+    : 0;
   const optionsEntry = draft.exercises.find((x) => x.id === optionsFor) ?? null;
-  const setNo = (t: { entry: ExerciseEntry; set: SetEntry }) => t.entry.sets.indexOf(t.set) + 1;
   const u = settings.unit;
 
   return (
@@ -138,6 +144,7 @@ export function SessionEditScreen(props: {
                   isPr={false}
                   prevSet={undefined}
                   onChange={(patch) => patchSet(entry.id, set.id, patch)}
+                  onOpenWeight={() => setWeightFor({ entryId: entry.id, setId: set.id })}
                   onOpenDetail={() => setDetailFor({ entryId: entry.id, setId: set.id })}
                   onOpenRpe={() => setRpeFor({ entryId: entry.id, setId: set.id })}
                 />
@@ -211,6 +218,18 @@ export function SessionEditScreen(props: {
           setRpeFor(null);
         }}
         onClose={() => setRpeFor(null)}
+      />
+
+      <WeightSheet
+        set={weightTarget?.set ?? null}
+        title={weightTarget ? `무게 · ${exerciseName(weightTarget.entry.exerciseId)} ${setNo(weightTarget)}세트` : '무게'}
+        unit={u}
+        start={weightStart}
+        onPick={(weight) => {
+          if (weightTarget) patchSet(weightTarget.entry.id, weightTarget.set.id, { weight });
+          setWeightFor(null);
+        }}
+        onClose={() => setWeightFor(null)}
       />
 
       <SetDetailSheet

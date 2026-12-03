@@ -1,13 +1,12 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { EQUIPMENT, RPE_OPTIONS, SET_TYPES, SET_TYPE_LABEL } from '../data/exercises';
 import { c, r, rpeColor, themed } from '../theme';
 import type { ExerciseEntry, SetEntry } from '../types';
-import { fmtDuration } from '../lib/format';
-import { REST_STEP } from '../lib/rest';
-import { Button, Chip, Label, Num, Sheet, Stepper, TextField, s } from './ui';
+import { Button, Chip, Label, Num, Sheet, TextField, s } from './ui';
+import { DurationWheels, WeightWheels } from './Wheel';
 
-/** 운동 중 화면에서 여는 시트 세 가지. 대상이 null이면 닫힌 상태다 */
+/** 운동 중 화면에서 여는 시트들. 대상이 null이면 닫힌 상태다 */
 
 /** 세트의 RPE를 고른다. 값을 고르거나 지우면 닫힌다 */
 export function RpeSheet(props: {
@@ -55,6 +54,39 @@ export function RpeSheet(props: {
               </Pressable>
             </View>
           </View>
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
+/**
+ * 세트의 무게를 굴려서 고른다. "확인"을 눌러야 적히고, 닫으면 그대로 둔다.
+ * 무게가 비어 있으면 start(지난번 무게 등)에서 시작한다.
+ */
+export function WeightSheet(props: {
+  set: SetEntry | null;
+  title: string;
+  unit: string;
+  start: number;
+  onPick: (weight: number) => void;
+  onClose: () => void;
+}) {
+  const { set } = props;
+  const [draft, setDraft] = useState(0);
+  // 창을 열 때마다 그 세트의 무게에서 시작한다
+  useEffect(() => {
+    if (set) setDraft(set.weight ?? props.start);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set?.id]);
+  return (
+    <Sheet visible={!!set} onClose={props.onClose} title={props.title}>
+      {set && (
+        <View>
+          <View style={{ alignSelf: 'center' }}>
+            <WeightWheels label="무게" value={draft} onChange={setDraft} unit={props.unit} />
+          </View>
+          <Button label="확인" large style={{ marginTop: 16 }} onPress={() => props.onPick(draft)} />
         </View>
       )}
     </Sheet>
@@ -132,15 +164,7 @@ export function EntryOptionsSheet(props: {
         <View style={{ gap: 14 }}>
           {restTarget != null && onRestTarget && <View>
             <Label>휴식 시간</Label>
-            <View style={{ alignSelf: 'flex-start' }}>
-              <Stepper
-                label="휴식 시간"
-                step="30초"
-                value={fmtDuration(restTarget)}
-                onMinus={() => onRestTarget(restTarget - REST_STEP)}
-                onPlus={() => onRestTarget(restTarget + REST_STEP)}
-              />
-            </View>
+            <DurationWheels label="휴식 시간" value={restTarget} onChange={onRestTarget} />
             <Text style={[s.sub, { marginTop: 6 }]}>
               이 운동의 세트를 끝내면 이 시간에서 줄어드는 타이머가 뜨고, 0:00이 되면 알람이 울립니다. 다음에 이 운동을 할 때도
               그대로 씁니다.

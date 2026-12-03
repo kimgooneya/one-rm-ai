@@ -144,6 +144,11 @@ async function launch() {
     await shot(page, '06-set-detail');
     await closeSheet(page);
   });
+  await step('무게 휠', async () => {
+    await tap(page, '5번 세트 무게');
+    await shot(page, '06b-weight-wheel');
+    await tap(page, '확인');
+  });
   await step('운동 선택', async () => {
     await tap(page, '운동 추가');
     await shot(page, '07-exercise-picker');
