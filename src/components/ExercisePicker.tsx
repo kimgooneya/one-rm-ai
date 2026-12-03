@@ -1,50 +1,117 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises';
+import { BUILTIN_EXERCISES, MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises';
+import { toggleMuscle } from '../lib/muscles';
 import { useStore } from '../store';
 import { c } from '../theme';
-import type { MuscleGroup } from '../types';
-import { Button, Chip, Label, Sheet, TextField, s } from './ui';
+import type { Exercise, MuscleGroup } from '../types';
+import { Button, Chip, Icon, Label, Sheet, TextField, confirm, s } from './ui';
+
+const musclesText = (list: MuscleGroup[]) => list.map((m) => MUSCLE_LABEL[m]).join(' · ');
+
+/** 부위를 여러 개 고르는 칩 묶음 */
+function MuscleChips(props: { value: MuscleGroup[]; onChange: (v: MuscleGroup[]) => void }) {
+  return (
+    <View>
+      <Label>부위</Label>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        {MUSCLE_ORDER.map((m) => (
+          <Chip
+            key={m}
+            label={MUSCLE_LABEL[m]}
+            active={props.value.includes(m)}
+            onPress={() => props.onChange(toggleMuscle(props.value, m))}
+          />
+        ))}
+      </View>
+      <Text style={[s.sub, { marginTop: 8 }]}>여러 개를 고를 수 있습니다. 고른 부위마다 세트를 하나씩 셉니다.</Text>
+    </View>
+  );
+}
 
 export function ExercisePicker(props: { visible: boolean; onClose: () => void; onPick: (exerciseId: string) => void }) {
-  const { exercises, addCustomExercise } = useStore();
+  const { exercises, addCustomExercise, renameCustomExercise, deleteCustomExercise, setExerciseMuscles, settings } = useStore();
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState<MuscleGroup | null>(null);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newMuscle, setNewMuscle] = useState<MuscleGroup>('other');
+  /** 새 운동을 추가하거나 부위를 고치는 동안 고른 부위 */
+  const [picked, setPicked] = useState<MuscleGroup[]>(['other']);
+  const [editing, setEditing] = useState<Exercise | null>(null);
 
   const q = query.trim().toLowerCase();
-  const list = exercises.filter((x) => (!muscle || x.muscle === muscle) && (!q || x.name.toLowerCase().includes(q)));
+  const list = exercises.filter((x) => !x.deleted && (!muscle || x.muscles.includes(muscle)) && (!q || x.name.toLowerCase().includes(q)));
 
   const close = () => {
     setQuery('');
     setAdding(false);
+    setEditing(null);
     setNewName('');
     props.onClose();
   };
 
+  // 기본 운동의 부위를 고쳐 둔 경우에만 원래 부위로 되돌릴 수 있다
+  const builtin = editing && BUILTIN_EXERCISES.find((x) => x.id === editing.id);
+  const canReset = !!builtin && !!settings.musclesByExercise?.[builtin.id];
+
   return (
-    <Sheet visible={props.visible} onClose={close} title={adding ? '새 운동 추가' : '운동 선택'}>
-      {adding ? (
+    <Sheet visible={props.visible} onClose={close} title={editing ? (editing.custom ? '운동 편집' : '부위 편집') : adding ? '새 운동 추가' : '운동 선택'}>
+      {editing ? (
+        <View style={{ gap: 12 }}>
+          {editing.custom ? (
+            <View>
+              <Label>운동 이름</Label>
+              <TextField label="운동 이름" value={newName} onChange={setNewName} />
+            </View>
+          ) : (
+            <Text style={[s.text, { fontSize: 18, fontWeight: '800' }]}>{editing.name}</Text>
+          )}
+          <MuscleChips value={picked} onChange={setPicked} />
+          <Button
+            label="저장"
+            disabled={!!editing.custom && !newName.trim()}
+            onPress={() => {
+              if (editing.custom && newName.trim() !== editing.name) renameCustomExercise(editing.id, newName);
+              setExerciseMuscles(editing.id, picked);
+              setEditing(null);
+            }}
+          />
+          {canReset && (
+            <Button
+              label={`기본값으로 되돌리기 (${musclesText(builtin!.muscles)})`}
+              kind="secondary"
+              onPress={() => {
+                setExerciseMuscles(editing.id, null);
+                setEditing(null);
+              }}
+            />
+          )}
+          {editing.custom && (
+            <Button
+              label="운동 삭제"
+              kind="danger"
+              onPress={() =>
+                confirm('운동 삭제', `"${editing.name}"을(를) 운동 목록에서 지웁니다. 지난 기록에는 그대로 남습니다.`, '삭제', () => {
+                  deleteCustomExercise(editing.id);
+                  setEditing(null);
+                })
+              }
+            />
+          )}
+          <Button label="목록으로" kind="ghost" onPress={() => setEditing(null)} />
+        </View>
+      ) : adding ? (
         <View style={{ gap: 12 }}>
           <View>
             <Label>운동 이름</Label>
             <TextField label="운동 이름" value={newName} onChange={setNewName} placeholder="예: 케이블 크런치" />
           </View>
-          <View>
-            <Label>주 부위</Label>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {MUSCLE_ORDER.map((m) => (
-                <Chip key={m} label={MUSCLE_LABEL[m]} active={newMuscle === m} onPress={() => setNewMuscle(m)} />
-              ))}
-            </View>
-          </View>
+          <MuscleChips value={picked} onChange={setPicked} />
           <Button
             label="추가하고 선택"
             disabled={!newName.trim()}
             onPress={() => {
-              const ex = addCustomExercise(newName, newMuscle);
+              const ex = addCustomExercise(newName, picked);
               props.onPick(ex.id);
               close();
             }}
@@ -61,21 +128,36 @@ export function ExercisePicker(props: { visible: boolean; onClose: () => void; o
             ))}
           </View>
           {list.map((x) => (
-            <Pressable
-              key={x.id}
-              accessibilityRole="button"
-              accessibilityLabel={x.name}
-              onPress={() => {
-                props.onPick(x.id);
-                close();
-              }}
-              style={{ paddingVertical: 13, borderBottomWidth: 1, borderColor: c.border }}
-            >
-              <View style={[s.row, { justifyContent: 'space-between' }]}>
+            <View key={x.id} style={[s.row, { borderBottomWidth: 1, borderColor: c.border }]}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={x.name}
+                onPress={() => {
+                  props.onPick(x.id);
+                  close();
+                }}
+                style={{ flex: 1, minWidth: 0, minHeight: 48, justifyContent: 'center' }}
+              >
                 <Text style={s.text}>{x.name}</Text>
-                <Text style={s.sub}>{MUSCLE_LABEL[x.muscle]}</Text>
-              </View>
-            </Pressable>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={x.custom ? `${x.name} 편집` : `${x.name} 부위 편집`}
+                onPress={() => {
+                  setPicked(x.muscles);
+                  setNewName(x.name);
+                  setEditing(x);
+                }}
+                style={({ pressed }) => [
+                  s.row,
+                  { gap: 6, minHeight: 48, paddingLeft: 12, flexShrink: 1, justifyContent: 'flex-end' },
+                  pressed && { opacity: 0.5 },
+                ]}
+              >
+                <Text style={[s.sub, { flexShrink: 1, textAlign: 'right' }]}>{musclesText(x.muscles)}</Text>
+                <Icon name="create-outline" size={16} color={c.faint} />
+              </Pressable>
+            </View>
           ))}
           {list.length === 0 && <Text style={[s.sub, { paddingVertical: 12 }]}>일치하는 운동이 없습니다.</Text>}
           <Button
@@ -84,7 +166,7 @@ export function ExercisePicker(props: { visible: boolean; onClose: () => void; o
             style={{ marginTop: 14 }}
             onPress={() => {
               setNewName(query.trim());
-              setNewMuscle(muscle ?? 'other');
+              setPicked([muscle ?? 'other']);
               setAdding(true);
             }}
           />

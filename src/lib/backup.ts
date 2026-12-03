@@ -3,6 +3,7 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import type { BackupFile } from '../types';
+import { normalizeExercise } from './muscles';
 import { DEFAULT_SETTINGS } from './storage';
 
 export function parseBackup(text: string): BackupFile {
@@ -26,7 +27,7 @@ export function parseBackup(text: string): BackupFile {
     version: 1,
     exportedAt: typeof d.exportedAt === 'number' ? d.exportedAt : Date.now(),
     settings: { ...DEFAULT_SETTINGS, ...(d.settings ?? {}) },
-    customExercises: Array.isArray(d.customExercises) ? d.customExercises : [],
+    customExercises: Array.isArray(d.customExercises) ? d.customExercises.map(normalizeExercise) : [],
     sessions: d.sessions,
   };
 }

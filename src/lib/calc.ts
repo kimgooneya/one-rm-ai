@@ -231,7 +231,7 @@ export interface MuscleWeekStat {
 /** from 이상 to 미만 기간의 부위별 세트 수와 볼륨 */
 export function muscleStats(
   sessions: Session[],
-  exerciseById: (id: string) => Exercise | undefined,
+  exerciseById: (id: string) => Pick<Exercise, 'muscles'> | undefined,
   from: number,
   to: number,
 ): Partial<Record<MuscleGroup, MuscleWeekStat>> {
@@ -239,13 +239,15 @@ export function muscleStats(
   for (const session of sessions) {
     if (session.startedAt < from || session.startedAt >= to) continue;
     for (const entry of session.exercises) {
-      const muscle = exerciseById(entry.exerciseId)?.muscle ?? 'other';
-      const stat = (out[muscle] ??= { sets: 0, effectiveSets: 0, volume: 0 });
-      for (const s of entry.sets) {
-        if (!isWorkSet(s)) continue;
-        stat.sets += 1;
-        if (isEffectiveSet(s)) stat.effectiveSets += 1;
-        stat.volume += setVolume(s);
+      // 부위가 여럿인 운동은 세트와 볼륨을 부위마다 그대로 센다
+      for (const muscle of new Set<MuscleGroup>(exerciseById(entry.exerciseId)?.muscles ?? ['other'])) {
+        const stat = (out[muscle] ??= { sets: 0, effectiveSets: 0, volume: 0 });
+        for (const s of entry.sets) {
+          if (!isWorkSet(s)) continue;
+          stat.sets += 1;
+          if (isEffectiveSet(s)) stat.effectiveSets += 1;
+          stat.volume += setVolume(s);
+        }
       }
     }
   }
@@ -272,7 +274,7 @@ export function muscleLevel(sets: number, steps: LevelSteps): MuscleLevel {
 /** 기록 하나의 부위별 세트 수와 볼륨 */
 export function sessionMuscleStats(
   session: Session,
-  exerciseById: (id: string) => Exercise | undefined,
+  exerciseById: (id: string) => Pick<Exercise, 'muscles'> | undefined,
 ): Partial<Record<MuscleGroup, MuscleWeekStat>> {
   return muscleStats([session], exerciseById, session.startedAt, session.startedAt + 1);
 }

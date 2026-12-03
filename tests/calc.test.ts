@@ -137,11 +137,20 @@ test('주간 부위별 집계', () => {
   const before = session('b', monday - 1000, 'squat', [set(100, 5, 8)]);
   const stats = muscleStats(
     [inWeek, before],
-    () => ({ id: 'squat', name: '스쿼트', muscle: 'quads' }),
+    () => ({ muscles: ['quads'] }),
     monday,
     monday + 7 * 86400_000,
   );
   assert.deepEqual(stats, { quads: { sets: 2, effectiveSets: 1, volume: 1000 } });
+
+  // 부위가 여럿이면 부위마다 세트를 하나씩 센다
+  const both = muscleStats([inWeek], () => ({ muscles: ['quads', 'glutes'] }), monday, monday + 7 * 86400_000);
+  assert.deepEqual(both, {
+    quads: { sets: 2, effectiveSets: 1, volume: 1000 },
+    glutes: { sets: 2, effectiveSets: 1, volume: 1000 },
+  });
+  // 지워진 운동은 기타로 센다
+  assert.deepEqual(Object.keys(muscleStats([inWeek], () => undefined, monday, monday + 7 * 86400_000)), ['other']);
 });
 
 test('e1RM 연속 하락 감지', () => {
@@ -177,7 +186,7 @@ test('세트 수를 인체 그림 농도 단계로 나눈다', () => {
 
 test('기록 하나의 부위별 세트 수', () => {
   const one = session('a', 5000, 'squat', [set(100, 5, 8), set(100, 5, 6), set(60, 5, null, 'warmup')]);
-  const stats = sessionMuscleStats(one, () => ({ id: 'squat', name: '스쿼트', muscle: 'quads' }));
+  const stats = sessionMuscleStats(one, () => ({ muscles: ['quads'] }));
   assert.deepEqual(stats, { quads: { sets: 2, effectiveSets: 1, volume: 1000 } });
 });
 

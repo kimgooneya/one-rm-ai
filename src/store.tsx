@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { BUILTIN_EXERCISES } from './data/exercises';
 import { newId } from './lib/format';
+import { applyMuscleEdits, cleanMuscles } from './lib/muscles';
 import { plannedSet } from './lib/plan';
 import { withProfile } from './lib/profile';
 import * as storage from './lib/storage';
@@ -23,7 +24,13 @@ interface Store {
   exercises: Exercise[];
   exerciseById: (id: string) => Exercise | undefined;
   exerciseName: (id: string) => string;
-  addCustomExercise: (name: string, muscle: MuscleGroup) => Exercise;
+  addCustomExercise: (name: string, muscles: MuscleGroup[]) => Exercise;
+  /** 직접 추가한 운동의 이름을 바꾼다. 지난 기록에도 새 이름으로 보인다 */
+  renameCustomExercise: (exerciseId: string, name: string) => void;
+  /** 직접 추가한 운동을 운동 선택 목록에서 지운다. 지난 기록에는 이름이 남는다 */
+  deleteCustomExercise: (exerciseId: string) => void;
+  /** 운동의 부위를 고친다. null이면 고친 것을 지워 원래 부위로 되돌린다 */
+  setExerciseMuscles: (exerciseId: string, muscles: MuscleGroup[] | null) => void;
   /** 최신순 */
   sessions: Session[];
   active: Session | null;
@@ -113,20 +120,54 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     persist(storage.saveSettings(s));
   }, []);
 
-  const exercises = useMemo(() => [...BUILTIN_EXERCISES, ...custom], [custom]);
+  const exercises = useMemo(
+    () => applyMuscleEdits([...BUILTIN_EXERCISES, ...custom], settings.musclesByExercise),
+    [custom, settings.musclesByExercise],
+  );
   const exerciseMap = useMemo(() => new Map(exercises.map((x) => [x.id, x])), [exercises]);
   const exerciseById = useCallback((id: string) => exerciseMap.get(id), [exerciseMap]);
   const exerciseName = useCallback((id: string) => exerciseMap.get(id)?.name ?? '삭제된 운동', [exerciseMap]);
 
   const addCustomExercise = useCallback(
-    (name: string, muscle: MuscleGroup) => {
-      const ex: Exercise = { id: `custom-${newId()}`, name: name.trim(), muscle, custom: true };
+    (name: string, muscles: MuscleGroup[]) => {
+      const ex: Exercise = { id: `custom-${newId()}`, name: name.trim(), muscles: cleanMuscles(muscles), custom: true };
       const next = [...custom, ex];
       setCustom(next);
       persist(storage.saveCustomExercises(next));
       return ex;
     },
     [custom],
+  );
+
+  const patchCustomExercise = useCallback(
+    (exerciseId: string, patch: Partial<Exercise>) => {
+      const next = custom.map((x) => (x.id === exerciseId ? { ...x, ...patch } : x));
+      setCustom(next);
+      persist(storage.saveCustomExercises(next));
+    },
+    [custom],
+  );
+
+  const renameCustomExercise = useCallback(
+    (exerciseId: string, name: string) => {
+      if (name.trim()) patchCustomExercise(exerciseId, { name: name.trim() });
+    },
+    [patchCustomExercise],
+  );
+
+  const deleteCustomExercise = useCallback(
+    (exerciseId: string) => patchCustomExercise(exerciseId, { deleted: true }),
+    [patchCustomExercise],
+  );
+
+  const setExerciseMuscles = useCallback(
+    (exerciseId: string, muscles: MuscleGroup[] | null) => {
+      const edits = { ...settings.musclesByExercise };
+      if (muscles) edits[exerciseId] = cleanMuscles(muscles);
+      else delete edits[exerciseId];
+      setSettings({ ...settings, musclesByExercise: edits });
+    },
+    [settings, setSettings],
   );
 
   const writeActive = useCallback((s: Session | null) => {
@@ -218,6 +259,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     exerciseById,
     exerciseName,
     addCustomExercise,
+    renameCustomExercise,
+    deleteCustomExercise,
+    setExerciseMuscles,
     sessions,
     active,
     startSession,
