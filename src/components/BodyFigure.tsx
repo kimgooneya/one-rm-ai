@@ -8,15 +8,21 @@ import { c } from '../theme';
 import type { MuscleGroup } from '../types';
 import { Num, s } from './ui';
 
-/** 단계별 조각 색. 많이 한 부위일수록 초크가 짙게 묻는다. 0단계는 바탕보다 조금 밝은 철 */
+/**
+ * 단계별 조각 색. 운동한 부위는 열 색으로 칠하고 많이 할수록 짙게 달아오른다.
+ * 하지 않은 부위(0단계)는 바탕보다 조금 밝은 철이라 운동한 부위만 색으로 보인다.
+ */
+const LEVEL_OPACITY = [1, 0.4, 0.7, 1] as const;
 // 테마가 바뀌면 색도 바뀌므로 그릴 때마다 읽는다
-const levelColor = (level: MuscleLevel) => [c.border, c.faint, c.sub, c.text][level];
+const levelColor = (level: MuscleLevel) => (level === 0 ? c.border : c.heat);
 
 function Swatch(props: { level: MuscleLevel }) {
-  return <View style={{ width: 10, height: 10, backgroundColor: levelColor(props.level) }} />;
+  return (
+    <View style={{ width: 10, height: 10, backgroundColor: levelColor(props.level), opacity: LEVEL_OPACITY[props.level] }} />
+  );
 }
 
-/** 부위별 세트 수를 초크 농도로 칠한 인체 그림 */
+/** 부위별 세트 수를 열 색의 농도로 칠한 인체 그림 */
 export function BodyFigure(props: {
   view: FigureView;
   sets: Partial<Record<MuscleGroup, number>>;
@@ -35,13 +41,10 @@ export function BodyFigure(props: {
       {FIGURE_BASE.map((points) => (
         <Polygon key={points} points={points} fill={c.cardAlt} />
       ))}
-      {FIGURE_PLATES[props.view].map((plate) => (
-        <Polygon
-          key={plate.points}
-          points={plate.points}
-          fill={levelColor(muscleLevel(props.sets[plate.muscle] ?? 0, props.steps))}
-        />
-      ))}
+      {FIGURE_PLATES[props.view].map((plate) => {
+        const level = muscleLevel(props.sets[plate.muscle] ?? 0, props.steps);
+        return <Polygon key={plate.points} points={plate.points} fill={levelColor(level)} fillOpacity={LEVEL_OPACITY[level]} />;
+      })}
     </Svg>
   );
 }

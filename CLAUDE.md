@@ -71,7 +71,9 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 ### 인체 그림
 
-운동한 부위는 인체 그림으로 보여 준다. 도형은 `src/data/bodyFigure.ts`에 좌표로 적혀 있고(몸의 왼쪽 절반만 적고 뒤집어 쓴다), `src/components/BodyFigure.tsx`가 `react-native-svg`로 그린다. 부위마다 세트 수를 `calc.ts`의 `muscleLevel`로 농도 단계로 바꿔 칠한다. 통계 탭은 한 주의 유효 세트 수(`WEEK_LEVEL_STEPS`), 기록 상세는 그 기록의 본운동 세트 수(`SESSION_LEVEL_STEPS`)를 쓴다. `MuscleGroup`에 부위를 추가하면 그림의 조각과 `FIGURE_MUSCLES`에도 넣는다(`tests/bodyFigure.test.ts`가 빠진 부위를 잡는다).
+운동한 부위는 인체 그림으로 보여 준다. 도형은 `src/data/bodyFigure.ts`에 좌표로 적혀 있고(몸의 왼쪽 절반만 적고 뒤집어 쓴다), `src/components/BodyFigure.tsx`가 `react-native-svg`로 그린다. 부위마다 세트 수를 `calc.ts`의 `muscleLevel`로 농도 단계로 바꿔 칠한다. 운동한 부위는 열 색(`c.heat`)이고 단계가 높을수록 짙으며, 하지 않은 부위는 철 색이다. 통계 탭은 한 주의 유효 세트 수(`WEEK_LEVEL_STEPS`), 기록 상세는 그 기록의 본운동 세트 수(`SESSION_LEVEL_STEPS`)를 쓴다. `MuscleGroup`에 부위를 추가하면 그림의 조각과 `FIGURE_MUSCLES`에도 넣는다(`tests/bodyFigure.test.ts`가 빠진 부위를 잡는다).
+
+운동 하나는 부위를 여러 개 가진다(`Exercise.muscles`). 집계는 부위마다 세트를 하나씩 센다(`muscleStats`). 사용자가 운동 선택 창(`ExercisePicker.tsx`)에서 고친 부위는 `Settings.musclesByExercise`에 저장되고 `store.tsx`가 운동 목록에 입힌다(`src/lib/muscles.ts`의 `applyMuscleEdits`, 테스트는 `tests/muscles.test.ts`). 기록에는 운동 id만 있으므로 부위를 고치면 지난 기록의 집계도 바뀐다. 직접 추가한 운동은 같은 창에서 이름을 바꾸거나 지울 수 있다. 지운 운동은 저장에서 빼지 않고 `Exercise.deleted`만 붙여 운동 선택 목록에서 감추므로 지난 기록에는 이름과 부위가 남는다. 예전에 추가한 운동에는 `muscle` 하나만 저장돼 있어 불러올 때와 백업을 가져올 때 `normalizeExercise`로 맞춘다.
 
 ### 웹 호환
 
