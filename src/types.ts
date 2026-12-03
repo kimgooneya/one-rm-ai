@@ -92,6 +92,10 @@ export interface Session {
    * 그 뒤에 세트를 완료하면 타이머가 다시 흐른다. 저장이 끝난 기록에는 없다.
    */
   restStoppedAt?: number | null;
+  /** 진행 중인 운동에서 운동 시간을 일시 중지한 시각. 멈춰 있지 않으면 없다. 저장이 끝난 기록에는 없다 */
+  pausedAt?: number | null;
+  /** 일시 중지해 둔 시간의 합(ms). 운동 시간에서 뺀다. 예전 기록에는 없다 */
+  pausedMs?: number;
   exercises: ExerciseEntry[];
 }
 

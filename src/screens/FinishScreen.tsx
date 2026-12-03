@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { Button, Label, Num, Scale, SectionTitle, Stat, TextField, Title, s } from '../components/ui';
 import { newE1rmPRs, sessionSetCount, sessionVolume } from '../lib/calc';
+import { sessionDurationSec } from '../lib/duration';
 import { fmtDuration, fmtInt, fmtNum } from '../lib/format';
 import { useStore } from '../store';
 import { c } from '../theme';
@@ -24,7 +25,7 @@ export function FinishScreen(props: { onSaved: (id: string) => void; onBack: () 
       <Title style={{ marginBottom: 20 }}>운동 후 기록</Title>
 
       <View style={s.row}>
-        <Stat value={fmtDuration((now - active.startedAt) / 1000)} label="운동 시간" />
+        <Stat value={fmtDuration(sessionDurationSec(active, now))} label="운동 시간" />
         <Stat value={String(sessionSetCount(active))} label="세트" style={{ flex: 0.7 }} />
         <Stat value={fmtInt(sessionVolume(active))} unit={settings.unit} label="볼륨" style={{ flex: 1.3 }} />
       </View>

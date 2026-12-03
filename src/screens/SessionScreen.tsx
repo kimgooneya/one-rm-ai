@@ -13,6 +13,7 @@ import {
   setE1rm,
 } from '../lib/calc';
 import { entryTags, setDetails } from '../lib/describe';
+import { sessionDurationSec } from '../lib/duration';
 import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime } from '../lib/format';
 import { useStore } from '../store';
 import { c, f, rpeColor, themed } from '../theme';
@@ -50,6 +51,8 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
   for (const m of MUSCLE_ORDER) if (muscleStat[m]?.sets) muscleSets[m] = muscleStat[m]!.sets;
   const trained = MUSCLE_ORDER.filter((m) => muscleSets[m]).sort((a, b) => muscleSets[b]! - muscleSets[a]!);
 
+  const duration = sessionDurationSec(session);
+
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       <View style={[s.row, { justifyContent: 'space-between' }]}>
@@ -63,7 +66,7 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
 
       <View style={s.row}>
         <Stat
-          value={session.endedAt != null ? fmtDuration((session.endedAt - session.startedAt) / 1000) : '-'}
+          value={duration != null ? fmtDuration(duration) : '-'}
           label="운동 시간"
         />
         <Stat value={String(sessionSetCount(session))} label="세트" style={{ flex: 0.7 }} />

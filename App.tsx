@@ -17,12 +17,14 @@ import { StatsScreen } from './src/screens/StatsScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
 import { Icon, IconName, Num, useNow } from './src/components/ui';
+import { isPaused, sessionDurationSec } from './src/lib/duration';
 import { fmtDuration } from './src/lib/format';
 import { restEndsAt, restState, restTargetFor } from './src/lib/rest';
 import { syncRestActivity } from './src/lib/restActivity';
 import { scheduleRestNotification } from './src/lib/restNotification';
 import { StoreProvider, useStore } from './src/store';
 import { ThemeName, applyTheme, c, themed } from './src/theme';
+import type { Session } from './src/types';
 
 type Tab = 'home' | 'history' | 'stats' | 'settings';
 type Route =
@@ -42,13 +44,13 @@ const TABS: [Tab, string, IconName][] = [
 ];
 
 /** 다른 탭을 보는 동안에도 진행 중인 운동으로 바로 돌아갈 수 있게 하는 막대 */
-function ActiveBar({ startedAt, onPress }: { startedAt: number; onPress: () => void }) {
+function ActiveBar({ session, onPress }: { session: Session; onPress: () => void }) {
   const now = useNow(1000);
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="진행 중인 운동으로 돌아가기" onPress={onPress} style={st.activeBar}>
-      <Text style={st.activeText}>진행 중인 운동</Text>
+      <Text style={st.activeText}>{isPaused(session) ? '일시 중지한 운동' : '진행 중인 운동'}</Text>
       <Num bold style={{ color: c.ink, fontSize: 24, flex: 1 }}>
-        {fmtDuration((now - startedAt) / 1000)}
+        {fmtDuration(sessionDurationSec(session, now))}
       </Num>
       <Text style={st.activeText}>이어서 기록</Text>
       <Icon name="chevron-forward" size={16} color={c.ink} />
@@ -139,7 +141,7 @@ function Root() {
           {tab === 'stats' && <StatsScreen />}
           {tab === 'settings' && <SettingsScreen onOpenProfile={() => setRoute({ name: 'profile' })} />}
         </View>
-        {active && tab !== 'home' && <ActiveBar startedAt={active.startedAt} onPress={() => setRoute({ name: 'workout' })} />}
+        {active && tab !== 'home' && <ActiveBar session={active} onPress={() => setRoute({ name: 'workout' })} />}
         <View style={st.tabBar}>
           {TABS.map(([key, label, icon]) => (
             <Pressable

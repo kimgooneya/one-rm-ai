@@ -5,6 +5,7 @@ import { SetRow } from '../components/SetRow';
 import { EntryOptionsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
 import { Button, IconButton, Label, NumInput, Scale, SectionTitle, TextField, confirm, s } from '../components/ui';
 import { entryTags, setSummary } from '../lib/describe';
+import { sessionDurationSec, splitHoursMinutes, withDuration } from '../lib/duration';
 import { fmtDate } from '../lib/format';
 import { newEntry, newSet, useStore } from '../store';
 import { c, themed } from '../theme';
@@ -92,6 +93,10 @@ export function SessionEditScreen(props: {
     : 0;
   const optionsEntry = draft.exercises.find((x) => x.id === optionsFor) ?? null;
   const u = settings.unit;
+  // 운동 시간은 시간과 분으로 고친다. 고치면 초는 버린다
+  const time = splitHoursMinutes(sessionDurationSec(draft) ?? 0);
+  const setTime = (hours: number | null, minutes: number | null) =>
+    update((ses) => withDuration(ses, Math.min(23, hours ?? 0) * 3600 + Math.min(59, minutes ?? 0) * 60));
 
   return (
     <View style={{ flex: 1 }}>
@@ -166,6 +171,14 @@ export function SessionEditScreen(props: {
         })}
 
         <Button label="운동 추가" icon="add" kind="secondary" large onPress={() => setPicker(true)} />
+
+        <SectionTitle>운동 시간</SectionTitle>
+        <View style={[s.row, { gap: 10, alignItems: 'center' }]}>
+          <NumInput label="운동 시간 시간" integer value={time.hours} onChange={(v) => setTime(v, time.minutes)} style={st.timeInput} />
+          <Text style={s.sub}>시간</Text>
+          <NumInput label="운동 시간 분" integer value={time.minutes} onChange={(v) => setTime(time.hours, v)} style={st.timeInput} />
+          <Text style={s.sub}>분</Text>
+        </View>
 
         <SectionTitle>컨디션</SectionTitle>
         <View style={{ gap: 22 }}>
@@ -273,4 +286,5 @@ const st = themed(() => ({
     backgroundColor: c.bg,
   },
   colHead: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  timeInput: { width: 76 },
 }));
