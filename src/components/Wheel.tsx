@@ -1,5 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Animated, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, Text, View } from 'react-native';
 import { REST_MAX, REST_MIN } from '../lib/rest';
 import { SECOND_STEP, WEIGHT_FRACTIONS, WEIGHT_WHOLE_MAX, joinDuration, joinWeight, splitDuration, splitWeight } from '../lib/wheel';
 import { c, r, themed } from '../theme';
@@ -14,6 +14,9 @@ const WINDOW = 8;
  * 위아래로 굴려 값 하나를 고르는 휠. 가운데 칸이 고른 값이다.
  * 값이 아니라 칸 번호(index)로 다루고, 굴러서 가운데 칸이 바뀔 때마다 onIndex를 부른다.
  * 가운데 칸의 바탕은 WheelGroup이 그린다.
+ *
+ * 칸의 크기와 농도는 상태가 아니라 스크롤 위치에 직접 물려 있다(Animated, 네이티브 드라이버).
+ * 상태로 바꾸면 칸이 가운데를 지날 때마다 글자가 뚝뚝 바뀌어 굴러가는 느낌이 나지 않는다.
  */
 export function Wheel(props: {
   label: string;
@@ -28,10 +31,17 @@ export function Wheel(props: {
 }) {
   const { count, rows } = props;
   const pad = (rows - 1) / 2;
-  const ref = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const ref = useRef<React.ComponentRef<typeof Animated.ScrollView>>(null);
+  const y = useRef(new Animated.Value(props.index * ROW)).current;
   const curRef = useRef(props.index);
-  const [cur, setCur] = useState(props.index);
+  // 그려 둘 칸들의 가운데. 굴러서 여기서 멀어졌을 때만 바꿔, 굴리는 동안 다시 그리는 일을 줄인다
+  const [center, setCenter] = useState(props.index);
+  const centerRef = useRef(props.index);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const moveCenter = (i: number) => {
+    centerRef.current = i;
+    setCenter(i);
+  };
 
   // 밖에서 값이 바뀌면(처음 그릴 때 포함) 그 칸으로 옮긴다
   const mounted = useRef(false);
@@ -39,8 +49,10 @@ export function Wheel(props: {
     if (mounted.current && props.index === curRef.current) return;
     mounted.current = true;
     curRef.current = props.index;
-    setCur(props.index);
+    moveCenter(props.index);
+    y.setValue(props.index * ROW);
     ref.current?.scrollTo({ y: props.index * ROW, animated: false });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [props.index]);
   useEffect(() => () => void (settle.current && clearTimeout(settle.current)), []);
 
@@ -48,7 +60,7 @@ export function Wheel(props: {
     const i = Math.min(count - 1, Math.max(0, Math.round(e.nativeEvent.contentOffset.y / ROW)));
     if (i !== curRef.current) {
       curRef.current = i;
-      setCur(i);
+      if (Math.abs(i - centerRef.current) >= WINDOW / 2) moveCenter(i);
       haptic('tick');
       props.onIndex(i);
     }
@@ -59,25 +71,30 @@ export function Wheel(props: {
     }
   };
 
+  const origin = props.align === 'left' ? 'left' : props.align === 'right' ? 'right' : 'center';
   const items = [];
-  for (let i = Math.max(0, cur - WINDOW); i <= Math.min(count - 1, cur + WINDOW); i++) {
-    const d = Math.abs(i - cur);
+  for (let i = Math.max(0, center - WINDOW); i <= Math.min(count - 1, center + WINDOW); i++) {
+    // 가운데에서 멀어질수록 작고 흐리게. 원통의 옆면이 돌아 들어가는 모양이다
+    const at = [-2, -1, 0, 1, 2].map((d) => (i + d) * ROW);
+    const scale = y.interpolate({ inputRange: at, outputRange: [0.62, 0.76, 1, 0.76, 0.62], extrapolate: 'clamp' });
+    const opacity = y.interpolate({ inputRange: at, outputRange: [0.28, 0.5, 1, 0.5, 0.28], extrapolate: 'clamp' });
     items.push(
       <Pressable
         key={i}
         accessibilityRole="button"
         accessibilityLabel={`${props.label} ${props.format(i)}`}
-        accessibilityState={{ selected: d === 0 }}
         onPress={() => ref.current?.scrollTo({ y: i * ROW, animated: true })}
-        style={[st.item, { top: (i + pad) * ROW, alignItems: props.align === 'left' ? 'flex-start' : props.align === 'right' ? 'flex-end' : 'center' }]}
+        style={[st.item, { top: (i + pad) * ROW, alignItems: origin === 'left' ? 'flex-start' : origin === 'right' ? 'flex-end' : 'center' }]}
       >
-        <Num style={{ fontSize: d === 0 ? 30 : 22, color: d === 0 ? c.text : d === 1 ? c.sub : c.faint }}>{props.format(i)}</Num>
+        <Animated.View style={{ opacity, transform: [{ scale }], transformOrigin: origin }}>
+          <Num style={st.itemText}>{props.format(i)}</Num>
+        </Animated.View>
       </Pressable>,
     );
   }
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       ref={ref}
       accessibilityLabel={props.label}
       style={{ width: props.width, height: rows * ROW, flexGrow: 0 }}
@@ -86,10 +103,10 @@ export function Wheel(props: {
       snapToInterval={ROW}
       nestedScrollEnabled
       scrollEventThrottle={16}
-      onScroll={onScroll}
+      onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: onScroll })}
     >
       <View style={{ height: (count + rows - 1) * ROW }}>{items}</View>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
 
@@ -188,6 +205,7 @@ export function DurationWheels(props: { label: string; value: number; onChange: 
 
 const st = themed(() => ({
   item: { position: 'absolute', left: 0, right: 0, height: ROW, justifyContent: 'center', paddingHorizontal: 6 },
+  itemText: { fontSize: 30, color: c.text },
   group: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, paddingHorizontal: 10 },
   band: { position: 'absolute', left: 0, right: 0, height: ROW, borderRadius: r.sm, backgroundColor: c.cardAlt },
   unit: { color: c.sub, fontSize: 13, fontWeight: '700', marginRight: 8 },
