@@ -32,6 +32,8 @@ interface Store {
   updateActive: (fn: (s: Session) => Session) => void;
   finishSession: (post: PostCheck) => string | null;
   discardActive: () => void;
+  /** 저장된 기록을 고친 내용으로 바꾼다. 세트가 없는 운동은 버린다 */
+  updateSession: (session: Session) => void;
   deleteSession: (id: string) => void;
   buildBackup: () => BackupFile;
   restoreBackup: (data: BackupFile) => Promise<void>;
@@ -171,6 +173,15 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
 
   const discardActive = useCallback(() => writeActive(null), [writeActive]);
 
+  const updateSession = useCallback((session: Session) => {
+    if (!sessionsRef.current.some((s) => s.id === session.id)) return;
+    const edited: Session = { ...session, exercises: session.exercises.filter((x) => x.sets.length > 0) };
+    const next = sessionsRef.current.map((s) => (s.id === edited.id ? edited : s)).sort(byNewest);
+    sessionsRef.current = next;
+    setSessions(next);
+    persist(storage.saveSession(edited, next.map((s) => s.id)));
+  }, []);
+
   const deleteSession = useCallback((id: string) => {
     const next = sessionsRef.current.filter((s) => s.id !== id);
     sessionsRef.current = next;
@@ -213,6 +224,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     updateActive,
     finishSession,
     discardActive,
+    updateSession,
     deleteSession,
     buildBackup,
     restoreBackup,

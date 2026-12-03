@@ -21,7 +21,8 @@ export function SetRow(props: {
   /** 눌러서 무게 칸에 채울 수 있는 추천 무게. 지금 할 세트에만 넘긴다 */
   suggestions?: { label: string; weight: number }[];
   onChange: (patch: Partial<SetEntry>) => void;
-  onToggleDone: () => void;
+  /** 없으면 저장된 기록을 고치는 중이다. 완료 버튼이 없고 모든 칸이 고칠 수 있는 칸으로 보인다 */
+  onToggleDone?: () => void;
   onOpenDetail: () => void;
   onOpenRpe: () => void;
 }) {
@@ -35,7 +36,8 @@ export function SetRow(props: {
   ].filter(Boolean);
   const warm = set.type === 'warmup';
   // 끝낸 세트는 칸을 지우고 초크로 쓴 글자만 남긴다. 아직 안 한 세트는 채울 칸으로 보인다
-  const cell = set.done ? st.cellDone : st.cellTodo;
+  const editing = !props.onToggleDone;
+  const cell = set.done && !editing ? st.cellDone : st.cellTodo;
   const ink = set.done ? (warm ? c.sub : c.text) : c.sub;
   return (
     <View style={st.setBlock}>
@@ -72,7 +74,7 @@ export function SetRow(props: {
         >
           <Num style={{ fontSize: 28, color: rpeColor(set.rpe) }}>{set.rpe ?? '–'}</Num>
         </Pressable>
-        <Pressable
+        {!editing && <Pressable
           accessibilityRole="checkbox"
           accessibilityLabel={`${no}번 세트 완료`}
           accessibilityState={{ checked: set.done }}
@@ -85,7 +87,7 @@ export function SetRow(props: {
           ]}
         >
           <Icon name="checkmark-sharp" size={set.done ? 30 : 26} color={set.done ? c.text : isNext ? c.ink : c.faint} />
-        </Pressable>
+        </Pressable>}
       </View>
       {(info.length > 0 || isPr) && (
         <View style={[s.row, { marginTop: 3, marginLeft: 42, gap: 6, flexWrap: 'wrap' }]}>

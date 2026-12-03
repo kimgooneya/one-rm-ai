@@ -180,6 +180,11 @@ async function launch() {
   await step('기록 상세', async () => {
     await page.getByRole('button', { name: /기록 보기/ }).first().click({ timeout: 5000 });
     await shot(page, '12-session', true);
+  });
+  await step('기록 수정', async () => {
+    await tap(page, '기록 수정');
+    await shot(page, '12b-session-edit', true);
+    await tap(page, '수정 취소');
     await tap(page, '뒤로');
   });
   await step('통계', async () => {

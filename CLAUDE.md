@@ -32,7 +32,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 내비게이션 라이브러리를 쓰지 않는다. `App.tsx`의 `Root`가 `tab`과 `route` 상태로 화면을 고르고, 각 화면은 `onBack`, `onFinish` 같은 콜백으로만 이동을 요청한다. 화면을 추가하면 `Route` 타입, 본문 분기, 안드로이드 뒤로 가기 처리(`BackHandler`) 세 곳을 함께 고친다.
 
-운동 흐름은 `checkin`(운동 전 입력) → `workout` → `finish`(운동 후 입력) → `session`(저장된 기록 상세) 순서다. `profile`은 설정 탭에서 들어가는 프로필 화면이다.
+운동 흐름은 `checkin`(운동 전 입력) → `workout` → `finish`(운동 후 입력) → `session`(저장된 기록 상세) 순서다. `profile`은 설정 탭에서 들어가는 프로필 화면이다. `edit`은 기록 상세에서 들어가는 기록 수정 화면(`SessionEditScreen.tsx`)이다. 고친 내용을 화면이 들고 있다가 "저장"을 누르면 `updateSession`으로 반영한다. 세트 줄과 시트는 운동 중 화면의 것(`SetRow`, `WorkoutSheets.tsx`)을 함께 쓰고, `SetRow`에 `onToggleDone`을 넘기지 않으면 완료 버튼이 없는 수정용 줄이 된다. 여기서 더하는 세트는 `done: true`로 만든다.
 
 처음 설치하면 `Settings.onboarded`가 없어서 `Root`가 다른 화면 대신 첫 실행 화면(`WelcomeScreen.tsx`)을 보여 준다.
 
