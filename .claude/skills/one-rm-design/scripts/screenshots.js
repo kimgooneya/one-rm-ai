@@ -149,6 +149,11 @@ async function launch() {
     await shot(page, '06b-weight-wheel');
     await tap(page, '확인');
   });
+  await step('횟수 휠', async () => {
+    await tap(page, '5번 세트 횟수');
+    await shot(page, '06c-reps-wheel');
+    await tap(page, '확인');
+  });
   await step('운동 선택', async () => {
     await tap(page, '운동 추가');
     await shot(page, '07-exercise-picker');

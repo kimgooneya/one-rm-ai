@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Animated, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, Text, View } from 'react-native';
+import { Animated, NativeScrollEvent, NativeSyntheticEvent, Pressable, Text, View } from 'react-native';
 import { REST_MAX, REST_MIN } from '../lib/rest';
-import { SECOND_STEP, WEIGHT_FRACTIONS, WEIGHT_WHOLE_MAX, joinDuration, joinWeight, splitDuration, splitWeight } from '../lib/wheel';
+import { REPS_MAX, SECOND_STEP, WEIGHT_FRACTIONS, WEIGHT_WHOLE_MAX, joinDuration, joinWeight, splitDuration, splitWeight } from '../lib/wheel';
 import { c, r, themed } from '../theme';
 import { Num, haptic } from './ui';
 
@@ -9,11 +9,14 @@ import { Num, haptic } from './ui';
 const ROW = 44;
 /** 가운데 칸 위아래로 미리 그려 두는 칸 수. 칸이 많아도 이만큼만 그린다 */
 const WINDOW = 8;
+/** 쌓인 원판 사이의 틈 */
+const PLATE_GAP = 3;
 
 /**
  * 위아래로 굴려 값 하나를 고르는 휠. 가운데 칸이 고른 값이다.
  * 값이 아니라 칸 번호(index)로 다루고, 굴러서 가운데 칸이 바뀔 때마다 onIndex를 부른다.
- * 가운데 칸의 바탕은 WheelGroup이 그린다.
+ * 칸마다 원판 한 장을 깔아 머신의 중량 스택처럼 쌓여 보이게 한다. 가운데 칸은 원판이 걷히고
+ * WheelGroup이 그린 바탕과 핀이 보인다.
  *
  * 칸의 크기와 농도는 상태가 아니라 스크롤 위치에 직접 물려 있다(Animated, 네이티브 드라이버).
  * 상태로 바꾸면 칸이 가운데를 지날 때마다 글자가 뚝뚝 바뀌어 굴러가는 느낌이 나지 않는다.
@@ -38,6 +41,13 @@ export function Wheel(props: {
   const [center, setCenter] = useState(props.index);
   const centerRef = useRef(props.index);
   const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const offset = useRef(props.index * ROW);
+  const dragging = useRef(false);
+  /** 마지막으로 자리 잡은 칸. 같은 칸에 다시 멈추면 튀지 않는다 */
+  const settled = useRef(props.index);
+  /** 칸에 붙는 순간 1이 됐다가 0으로 튕겨 돌아온다 */
+  const pop = useRef(new Animated.Value(0)).current;
+  const popScale = pop.interpolate({ inputRange: [0, 1], outputRange: [1, 1.14] });
   const moveCenter = (i: number) => {
     centerRef.current = i;
     setCenter(i);
@@ -49,6 +59,8 @@ export function Wheel(props: {
     if (mounted.current && props.index === curRef.current) return;
     mounted.current = true;
     curRef.current = props.index;
+    settled.current = props.index;
+    offset.current = props.index * ROW;
     moveCenter(props.index);
     y.setValue(props.index * ROW);
     ref.current?.scrollTo({ y: props.index * ROW, animated: false });
@@ -64,20 +76,40 @@ export function Wheel(props: {
       haptic('tick');
       props.onIndex(i);
     }
-    // 웹에는 칸에 맞춰 멈추는 기능이 없어서, 멈춘 뒤에 가까운 칸으로 옮긴다
-    if (Platform.OS === 'web') {
-      if (settle.current) clearTimeout(settle.current);
-      settle.current = setTimeout(() => ref.current?.scrollTo({ y: curRef.current * ROW, animated: true }), 140);
-    }
+    offset.current = e.nativeEvent.contentOffset.y;
+    settleSoon();
+  };
+
+  /**
+   * 굴림이 멈추면 가까운 칸에 붙인다. 칸 사이에 멈췄으면 그 칸으로 끌어당기고(웹에는 칸에 맞춰 멈추는
+   * 기능이 없고, 아이폰에서도 천천히 놓으면 어긋난 채 남을 수 있다), 칸에 맞았으면 숫자가 한 번 튀며 자리 잡는다.
+   */
+  const settleSoon = () => {
+    if (settle.current) clearTimeout(settle.current);
+    settle.current = setTimeout(() => {
+      if (dragging.current) return;
+      const target = curRef.current * ROW;
+      if (Math.abs(offset.current - target) > 0.5) {
+        ref.current?.scrollTo({ y: target, animated: true });
+      } else if (settled.current !== curRef.current) {
+        settled.current = curRef.current;
+        haptic('tap');
+        pop.setValue(1);
+        Animated.spring(pop, { toValue: 0, useNativeDriver: true, speed: 28, bounciness: 14 }).start();
+      }
+    }, 110);
   };
 
   const origin = props.align === 'left' ? 'left' : props.align === 'right' ? 'right' : 'center';
   const items = [];
   for (let i = Math.max(0, center - WINDOW); i <= Math.min(count - 1, center + WINDOW); i++) {
-    // 가운데에서 멀어질수록 작고 흐리게. 원통의 옆면이 돌아 들어가는 모양이다
-    const at = [-2, -1, 0, 1, 2].map((d) => (i + d) * ROW);
-    const scale = y.interpolate({ inputRange: at, outputRange: [0.62, 0.76, 1, 0.76, 0.62], extrapolate: 'clamp' });
-    const opacity = y.interpolate({ inputRange: at, outputRange: [0.28, 0.5, 1, 0.5, 0.28], extrapolate: 'clamp' });
+    // 가운데에서 멀어질수록 작고 흐리게. 원통의 옆면이 돌아 들어가는 모양이다.
+    // 칸 사이의 가운데(반 칸)를 넘는 짧은 구간에서 한꺼번에 바뀌게 해, 어중간한 위치에서도
+    // 더 가까운 칸이 고른 칸으로 보인다
+    const at = [-2, -1.35, -0.65, -0.35, 0.35, 0.65, 1.35, 2].map((d) => (i + d) * ROW);
+    const scale = y.interpolate({ inputRange: at, outputRange: [0.62, 0.76, 0.76, 1, 1, 0.76, 0.76, 0.62], extrapolate: 'clamp' });
+    const opacity = y.interpolate({ inputRange: at, outputRange: [0.28, 0.5, 0.5, 1, 1, 0.5, 0.5, 0.28], extrapolate: 'clamp' });
+    const plate = y.interpolate({ inputRange: at, outputRange: [0.4, 0.75, 0.75, 0, 0, 0.75, 0.75, 0.4], extrapolate: 'clamp' });
     items.push(
       <Pressable
         key={i}
@@ -86,7 +118,8 @@ export function Wheel(props: {
         onPress={() => ref.current?.scrollTo({ y: i * ROW, animated: true })}
         style={[st.item, { top: (i + pad) * ROW, alignItems: origin === 'left' ? 'flex-start' : origin === 'right' ? 'flex-end' : 'center' }]}
       >
-        <Animated.View style={{ opacity, transform: [{ scale }], transformOrigin: origin }}>
+        <Animated.View style={[st.plate, { opacity: plate }]} />
+        <Animated.View style={{ opacity, transform: [{ scale: Animated.multiply(scale, popScale) }], transformOrigin: origin }}>
           <Num style={st.itemText}>{props.format(i)}</Num>
         </Animated.View>
       </Pressable>,
@@ -101,6 +134,14 @@ export function Wheel(props: {
       contentOffset={{ x: 0, y: props.index * ROW }}
       showsVerticalScrollIndicator={false}
       snapToInterval={ROW}
+      decelerationRate="fast"
+      onScrollBeginDrag={() => {
+        dragging.current = true;
+      }}
+      onScrollEndDrag={() => {
+        dragging.current = false;
+        settleSoon();
+      }}
       nestedScrollEnabled
       scrollEventThrottle={16}
       onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true, listener: onScroll })}
@@ -110,11 +151,13 @@ export function Wheel(props: {
   );
 }
 
-/** 휠 여러 개를 옆으로 놓고 가운데 칸에 입력 칸 바탕을 깐다. 휠 사이에는 단위 같은 글자를 둘 수 있다 */
+/** 휠 여러 개를 옆으로 놓고 가운데 칸에 고른 칸의 바탕과 핀(스택에 꽂는 핀)을 그린다. 휠 사이에는 단위 같은 글자를 둘 수 있다 */
 export function WheelGroup(props: { rows: number; children: React.ReactNode }) {
   return (
     <View style={st.group}>
-      <View pointerEvents="none" style={[st.band, { top: ((props.rows - 1) / 2) * ROW }]} />
+      <View pointerEvents="none" style={[st.band, { top: ((props.rows - 1) / 2) * ROW + PLATE_GAP / 2 }]}>
+        <View style={st.pin} />
+      </View>
       {props.children}
     </View>
   );
@@ -146,6 +189,25 @@ export function WeightWheels(props: { label: string; value: number; onChange: (v
         format={(i) => `.${String(WEIGHT_FRACTIONS[i]).slice(2) || '0'}`}
       />
       <Text style={st.unit}>{props.unit}</Text>
+    </WheelGroup>
+  );
+}
+
+/** 횟수를 고르는 휠 */
+export function RepsWheel(props: { label: string; value: number; onChange: (v: number) => void }) {
+  return (
+    <WheelGroup rows={5}>
+      <Wheel
+        label={props.label}
+        rows={5}
+        width={92}
+        align="center"
+        count={REPS_MAX + 1}
+        index={Math.min(REPS_MAX, Math.max(0, Math.round(props.value)))}
+        onIndex={props.onChange}
+        format={String}
+      />
+      <Text style={st.unit}>회</Text>
     </WheelGroup>
   );
 }
@@ -206,7 +268,25 @@ export function DurationWheels(props: { label: string; value: number; onChange: 
 const st = themed(() => ({
   item: { position: 'absolute', left: 0, right: 0, height: ROW, justifyContent: 'center', paddingHorizontal: 6 },
   itemText: { fontSize: 30, color: c.text },
-  group: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 4, paddingHorizontal: 10 },
-  band: { position: 'absolute', left: 0, right: 0, height: ROW, borderRadius: r.sm, backgroundColor: c.cardAlt },
+  plate: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: PLATE_GAP / 2,
+    bottom: PLATE_GAP / 2,
+    borderRadius: r.sm,
+    backgroundColor: c.cardAlt,
+  },
+  group: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: PLATE_GAP, paddingLeft: 14, paddingRight: 10 },
+  band: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    height: ROW - PLATE_GAP,
+    borderRadius: r.sm,
+    backgroundColor: c.border,
+    overflow: 'hidden',
+  },
+  pin: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4, backgroundColor: c.text },
   unit: { color: c.sub, fontSize: 13, fontWeight: '700', marginRight: 8 },
 }));
