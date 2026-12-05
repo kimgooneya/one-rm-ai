@@ -55,6 +55,8 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 추정 1RM과 1RM 대비 무게는 같은 RPE 표(`RPE_PCT`, 횟수와 RPE에 따른 1RM 대비 %)를 쓴다. `e1rm`은 무게를 표의 비율로 나누고 `weightFor`는 곱하므로 서로 되돌려진다. 통계 탭의 "1RM 대비 무게"가 `weightFor`를 쓴다.
 
+운동별 합계(세트 수, 볼륨, 평균 휴식)는 `entrySummary`가 운동 하나를, `periodSummary`가 기간(`periodRange`의 주·달·해)을 계산한다. 기록 상세는 운동 이름 아래에, 통계 탭은 "기간별 합계"에 보여 준다. 평균 휴식은 본운동 세트 앞에서 잰 `restSec`의 평균이고, 그 운동의 첫 세트 앞 휴식은 앞 운동에서 넘어온 시간이라 뺀다.
+
 집계 규칙은 `isWorkSet`과 `isEffectiveSet`에 모여 있다. 워밍업 세트와 완료 표시하지 않은 세트는 모든 집계에서 빠지고, 12회를 넘는 세트는 1RM 추정과 PR에서 빠진다. 규칙을 바꾸면 `tests/calc.test.ts`를 함께 고친다.
 
 `src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. 운동 중 다음에 할 세트 아래에 뜨는 추천 무게도 여기서 계산한다. `overloadSuggestion`이 지난번 같은 순서 세트에 증량 폭(`Settings.weightStep`, 없으면 `weightStepFor`의 기본값)을 더해 구한다. 증량 폭은 설정에서 직접 적고 `MIN_WEIGHT_STEP`(0.5) 이상만 저장한다. 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다. 예전 기록에는 지금은 쓰지 않는 `plan`(세션 목표 RPE, 블록·주차·운동일 이름)이 남아 있을 수 있는데 읽지 않는다.
