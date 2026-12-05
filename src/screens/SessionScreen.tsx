@@ -5,7 +5,9 @@ import { Button, IconButton, Num, PrBadge, SectionTitle, Stat, Title, confirm, s
 import { MUSCLE_ORDER, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import {
   SESSION_LEVEL_STEPS,
+  avgRestSec,
   bestE1rm,
+  entrySummary,
   newE1rmPRs,
   sessionMuscleStats,
   sessionSetCount,
@@ -116,6 +118,8 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
       {session.exercises.map((entry) => {
         const allTimeBest = bestE1rm(sessions, entry.exerciseId);
         const tags = entryTags(entry);
+        const sum = entrySummary(entry);
+        const rest = avgRestSec(sum);
         return (
           <View key={entry.id} style={{ marginTop: 32 }}>
             <View style={[s.row, { justifyContent: 'space-between', gap: 8 }]}>
@@ -124,6 +128,22 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
             </View>
             {!!tags && <Text style={[s.hint, { marginTop: 2 }]}>{tags}</Text>}
             {!!entry.note && <Text style={[s.sub, { marginTop: 2 }]}>{entry.note}</Text>}
+            {sum.sets > 0 && (
+              <View style={[s.row, { gap: 18, marginTop: 8 }]} accessibilityLabel={`${exerciseName(entry.exerciseId)} 합계`}>
+                <Text numberOfLines={1}>
+                  <Num style={st.sum}>{sum.sets}</Num>
+                  <Text style={s.hint}> 세트</Text>
+                </Text>
+                <Text numberOfLines={1}>
+                  <Num style={st.sum}>{fmtInt(sum.volume)}</Num>
+                  <Text style={s.hint}> {u} 볼륨</Text>
+                </Text>
+                <Text numberOfLines={1}>
+                  <Num style={[st.sum, rest == null && { color: c.faint }]}>{rest != null ? fmtDuration(rest) : '–'}</Num>
+                  <Text style={s.hint}> 평균 휴식</Text>
+                </Text>
+              </View>
+            )}
 
             <View style={s.headRule} />
             <View style={[s.row, { marginTop: 6, marginBottom: 2 }]}>
@@ -188,5 +208,6 @@ const st = themed(() => ({
   head: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'center' },
   setRow: { paddingVertical: 7, borderBottomWidth: 1, borderColor: c.border },
   tag: { color: c.faint, fontSize: 10, fontWeight: '700' },
+  sum: { fontSize: 20, color: c.text },
   main: { fontSize: 26, lineHeight: 28, fontFamily: f.num },
 }));

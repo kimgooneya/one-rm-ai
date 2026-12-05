@@ -9,18 +9,22 @@ import {
   EFFECTIVE_RPE,
   WEEK_LEVEL_STEPS,
   WEEK_MS,
+  avgRestSec,
   exerciseHistory,
   isE1rmDeclining,
   muscleStats,
+  periodRange,
+  periodSummary,
   repPRs,
   rpeRatio,
   weekStart,
   weightFor,
 } from '../lib/calc';
-import { fmtMonthDay, fmtNum, fmtShortDate } from '../lib/format';
+import { fmtDuration, fmtInt, fmtMonthDay, fmtNum, fmtShortDate } from '../lib/format';
 import { useStore } from '../store';
-import { c } from '../theme';
+import { c, themed } from '../theme';
 import type { MuscleGroup } from '../types';
+import type { PeriodKind } from '../lib/calc';
 
 const CHART_POINTS = 12;
 const CHART_HEIGHT = 110;
@@ -131,6 +135,8 @@ export function StatsScreen() {
         RPE {EFFECTIVE_RPE} 이상, 실패, AMRAP 세트만 셉니다. 워밍업은 제외합니다.
       </Text>
 
+      <PeriodSection now={now} />
+
       <SectionTitle>운동별 기록</SectionTitle>
       {exerciseIds.length === 0 ? (
         <Text style={s.sub}>운동을 기록하면 추정 1RM 추이와 횟수별 최고 기록이 여기에 표시됩니다.</Text>
@@ -236,3 +242,123 @@ export function StatsScreen() {
     </ScrollView>
   );
 }
+
+const PERIODS: { kind: PeriodKind; label: string; unit: string; names: [string, string] }[] = [
+  { kind: 'week', label: '주간', unit: '주', names: ['이번 주', '지난주'] },
+  { kind: 'month', label: '월간', unit: '달', names: ['이번 달', '지난달'] },
+  { kind: 'year', label: '연간', unit: '해', names: ['올해', '작년'] },
+];
+
+/** 주·달·해를 골라 그 기간의 전체 합계와 운동별 세트 수, 볼륨, 평균 휴식을 본다 */
+function PeriodSection(props: { now: number }) {
+  const { sessions, exerciseName, settings } = useStore();
+  const u = settings.unit;
+  const [kind, setKind] = useState<PeriodKind>('week');
+  // 몇 기간 전을 보고 있는지. 가장 오래된 기록이 있는 기간까지 넘겨 볼 수 있다
+  const [ago, setAgo] = useState(0);
+  const period = PERIODS.find((p) => p.kind === kind)!;
+  const { from, to } = periodRange(kind, props.now, ago);
+  const oldest = useMemo(() => (sessions.length ? Math.min(...sessions.map((x) => x.startedAt)) : null), [sessions]);
+  const sum = useMemo(() => periodSummary(sessions, from, to), [sessions, from, to]);
+  const rest = avgRestSec(sum);
+  const d = new Date(from);
+  const range =
+    kind === 'week'
+      ? `${fmtMonthDay(from)} – ${fmtMonthDay(to - DAY_MS)}`
+      : kind === 'month'
+        ? `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}`
+        : String(d.getFullYear());
+  const name = period.names[ago] ?? '';
+
+  return (
+    <View>
+      <SectionTitle>기간별 합계</SectionTitle>
+      <View style={[s.row, { gap: 6, marginBottom: 12 }]}>
+        {PERIODS.map((p) => (
+          <Chip
+            key={p.kind}
+            label={p.label}
+            active={p.kind === kind}
+            onPress={() => {
+              setKind(p.kind);
+              setAgo(0);
+            }}
+          />
+        ))}
+      </View>
+      <View style={[s.row, { gap: 4, marginBottom: 16 }]}>
+        <Text style={{ flex: 1, minWidth: 0 }} numberOfLines={1}>
+          {!!name && <Text style={[s.text, { fontWeight: '700' }]}>{name}{'  '}</Text>}
+          <Num style={{ fontSize: 20, color: name ? c.sub : c.text }}>{range}</Num>
+        </Text>
+        <IconButton
+          name="chevron-back"
+          label={`이전 ${period.unit}의 합계`}
+          onPress={() => setAgo(ago + 1)}
+          disabled={oldest == null || from <= oldest}
+          style={s.stepBtn}
+          color={c.text}
+          size={18}
+        />
+        <IconButton
+          name="chevron-forward"
+          label={`다음 ${period.unit}의 합계`}
+          onPress={() => setAgo(ago - 1)}
+          disabled={ago <= 0}
+          style={s.stepBtn}
+          color={c.text}
+          size={18}
+        />
+      </View>
+
+      {sum.sessions === 0 ? (
+        <Text style={s.sub}>이 기간에는 운동 기록이 없습니다.</Text>
+      ) : (
+        <View>
+          <View style={s.row}>
+            <Stat value={String(sum.sessions)} unit="회" label="운동" style={{ flex: 0.7 }} />
+            <Stat value={fmtDuration(sum.durationSec)} label="운동 시간" />
+            <Stat value={rest != null ? fmtDuration(rest) : '-'} label="평균 휴식" />
+          </View>
+          <View style={[s.row, { marginTop: 14 }]}>
+            <Stat value={String(sum.sets)} label="세트" style={{ flex: 0.7 }} />
+            <Stat value={fmtInt(sum.volume)} unit={u} label="볼륨" style={{ flex: 2 }} />
+          </View>
+
+          <View style={[s.headRule, { marginTop: 18 }]} />
+          <View style={[s.row, { marginTop: 6, marginBottom: 2 }]}>
+            <Text style={[ps.head, { flex: 1, textAlign: 'left' }]}>운동</Text>
+            <Text style={[ps.head, { width: 40 }]}>세트</Text>
+            <Text style={[ps.head, { width: 92 }]}>볼륨 ({u})</Text>
+            <Text style={[ps.head, { width: 64 }]}>평균 휴식</Text>
+          </View>
+          {sum.exercises.map((x) => {
+            const r = avgRestSec(x);
+            return (
+              <View key={x.exerciseId} style={[s.row, ps.row]}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[s.text, { fontWeight: '700' }]} numberOfLines={1}>
+                    {exerciseName(x.exerciseId)}
+                  </Text>
+                  <Text style={[s.hint, { color: c.faint }]}>{x.sessions}회</Text>
+                </View>
+                <Num style={[ps.num, { width: 40, color: c.sub }]}>{x.sets}</Num>
+                <Num style={[ps.num, { width: 92 }]}>{fmtInt(x.volume)}</Num>
+                <Num style={[ps.num, { width: 64 }, r == null && { color: c.faint }]}>{r != null ? fmtDuration(r) : '–'}</Num>
+              </View>
+            );
+          })}
+          <Text style={[s.hint, { marginTop: 8 }]}>
+            워밍업은 제외합니다. 평균 휴식은 같은 운동의 세트 사이에 쉰 시간입니다.
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const ps = themed(() => ({
+  head: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'right' },
+  row: { alignItems: 'center', paddingVertical: 7, borderBottomWidth: 1, borderColor: c.border },
+  num: { fontSize: 22, textAlign: 'right' },
+}));

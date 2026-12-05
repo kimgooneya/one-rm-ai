@@ -20,6 +20,10 @@ import {
   sessionsByDay,
   dayKey,
   weekStart,
+  avgRestSec,
+  entrySummary,
+  periodRange,
+  periodSummary,
 } from '../src/lib/calc';
 import type { Session, SetEntry, SetType } from '../src/types';
 
@@ -216,4 +220,58 @@ test('달력: 기록을 현지 날짜별로 묶는다', () => {
   assert.deepEqual([...byDay.keys()], ['2026-12-03', '2026-12-02']);
   assert.deepEqual(byDay.get('2026-12-02')?.map((x) => x.id), ['b', 'a']);
   assert.equal(byDay.get('2026-12-04'), undefined);
+});
+
+test('운동 하나의 세트 수, 볼륨, 평균 휴식', () => {
+  const rest = (s: SetEntry, restSec: number | null): SetEntry => ({ ...s, restSec });
+  const entry = session('a', 0, 'squat', [
+    rest(set(60, 5, null, 'warmup'), 400),
+    rest(set(100, 5, 8), 120),
+    rest(set(100, 5, 8), 180),
+    rest(set(100, 5, 8, 'work', false), 999),
+    rest(set(100, 5, 9), null),
+  ]).exercises[0];
+  const sum = entrySummary(entry);
+  // 워밍업과 완료하지 않은 세트는 빠지고, 휴식을 재지 않은 세트는 평균에 넣지 않는다
+  assert.deepEqual(sum, { sets: 3, volume: 1500, restSec: 300, restCount: 2 });
+  assert.equal(avgRestSec(sum), 150);
+
+  // 그 운동의 첫 세트 앞 휴식은 세지 않는다
+  const noWarmup = session('b', 0, 'squat', [rest(set(100, 5, 8), 600), rest(set(100, 5, 8), 200)]).exercises[0];
+  assert.equal(avgRestSec(entrySummary(noWarmup)), 200);
+  const single = session('c', 0, 'squat', [rest(set(100, 5, 8), 600)]).exercises[0];
+  assert.equal(avgRestSec(entrySummary(single)), null);
+});
+
+test('주·달·해의 범위', () => {
+  const now = new Date(2026, 11, 5, 15).getTime();
+  const at = (y: number, m: number, d: number) => new Date(y, m, d).getTime();
+  assert.deepEqual(periodRange('week', now), { from: at(2026, 10, 30), to: at(2026, 11, 7) });
+  assert.deepEqual(periodRange('week', now, 1), { from: at(2026, 10, 23), to: at(2026, 10, 30) });
+  assert.deepEqual(periodRange('month', now), { from: at(2026, 11, 1), to: at(2027, 0, 1) });
+  assert.deepEqual(periodRange('month', now, 12), { from: at(2025, 11, 1), to: at(2026, 0, 1) });
+  assert.deepEqual(periodRange('year', now, 1), { from: at(2025, 0, 1), to: at(2026, 0, 1) });
+});
+
+test('기간의 전체 합계와 운동별 합계', () => {
+  const rest = (s: SetEntry, restSec: number | null): SetEntry => ({ ...s, restSec });
+  const a = session('a', 1000, 'squat', [rest(set(100, 5, 8), null), rest(set(100, 5, 8), 120)]);
+  const b = session('b', 2000, 'squat', [rest(set(100, 5, 8), null), rest(set(100, 5, 8), 240)]);
+  b.exercises.push({ ...session('b2', 0, 'bench', [set(80, 5, 8)]).exercises[0] });
+  b.exercises.push({ ...session('b3', 0, 'row', [set(70, 8, null, 'warmup')]).exercises[0] });
+  const outside = session('c', 9000, 'squat', [set(100, 5, 8)]);
+  const sum = periodSummary([a, b, outside], 0, 5000);
+  assert.equal(sum.sessions, 2);
+  assert.equal(sum.durationSec, 7200);
+  assert.equal(sum.sets, 5);
+  assert.equal(sum.volume, 2400);
+  assert.equal(avgRestSec(sum), 180);
+  // 볼륨이 큰 순서이고, 본운동 세트가 없는 운동은 나오지 않는다
+  assert.deepEqual(
+    sum.exercises.map((x) => [x.exerciseId, x.sessions, x.sets, x.volume, avgRestSec(x)]),
+    [
+      ['squat', 2, 4, 2000, 180],
+      ['bench', 1, 1, 400, null],
+    ],
+  );
 });
