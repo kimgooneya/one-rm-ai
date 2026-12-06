@@ -1,5 +1,6 @@
 import { sessionDurationSec } from './duration';
-import type { Exercise, ExerciseEntry, MuscleGroup, Session, SetEntry } from '../types';
+import { GROUP_OF, groupsOf } from '../data/exercises';
+import type { Exercise, ExerciseEntry, Muscle, MuscleGroup, Session, SetEntry } from '../types';
 
 export const DAY_MS = 86400_000;
 export const WEEK_MS = 7 * DAY_MS;
@@ -251,20 +252,22 @@ export interface MuscleWeekStat {
   volume: number;
 }
 
-/** from 이상 to 미만 기간의 부위별 세트 수와 볼륨 */
-export function muscleStats(
+type MusclesOf = (id: string) => Pick<Exercise, 'muscles'> | undefined;
+
+const musclesOf = (exerciseById: MusclesOf, id: string): Muscle[] => exerciseById(id)?.muscles ?? ['other'];
+
+function statsBy<K extends string>(
   sessions: Session[],
-  exerciseById: (id: string) => Pick<Exercise, 'muscles'> | undefined,
+  keysOf: (exerciseId: string) => Iterable<K>,
   from: number,
   to: number,
-): Partial<Record<MuscleGroup, MuscleWeekStat>> {
-  const out: Partial<Record<MuscleGroup, MuscleWeekStat>> = {};
+): Partial<Record<K, MuscleWeekStat>> {
+  const out: Partial<Record<K, MuscleWeekStat>> = {};
   for (const session of sessions) {
     if (session.startedAt < from || session.startedAt >= to) continue;
     for (const entry of session.exercises) {
-      // 부위가 여럿인 운동은 세트와 볼륨을 부위마다 그대로 센다
-      for (const muscle of new Set<MuscleGroup>(exerciseById(entry.exerciseId)?.muscles ?? ['other'])) {
-        const stat = (out[muscle] ??= { sets: 0, effectiveSets: 0, volume: 0 });
+      for (const key of new Set(keysOf(entry.exerciseId))) {
+        const stat = (out[key] ??= { sets: 0, effectiveSets: 0, volume: 0 });
         for (const s of entry.sets) {
           if (!isWorkSet(s)) continue;
           stat.sets += 1;
@@ -275,6 +278,19 @@ export function muscleStats(
     }
   }
   return out;
+}
+
+/** from 이상 to 미만 기간의 자세한 부위별 세트 수와 볼륨. 부위가 여럿인 운동은 부위마다 그대로 센다 */
+export function muscleStats(sessions: Session[], exerciseById: MusclesOf, from: number, to: number) {
+  return statsBy<Muscle>(sessions, (id) => musclesOf(exerciseById, id), from, to);
+}
+
+/**
+ * from 이상 to 미만 기간의 큰 구분별 세트 수와 볼륨.
+ * 한 운동이 같은 구분의 부위를 여럿 써도 세트는 그 구분에 한 번만 센다.
+ */
+export function groupStats(sessions: Session[], exerciseById: MusclesOf, from: number, to: number) {
+  return statsBy<MuscleGroup>(sessions, (id) => groupsOf(musclesOf(exerciseById, id)), from, to);
 }
 
 /** 인체 그림의 농도 단계가 시작되는 세트 수 (1단계, 2단계, 3단계) */
@@ -294,12 +310,14 @@ export function muscleLevel(sets: number, steps: LevelSteps): MuscleLevel {
   return level;
 }
 
-/** 기록 하나의 부위별 세트 수와 볼륨 */
-export function sessionMuscleStats(
-  session: Session,
-  exerciseById: (id: string) => Pick<Exercise, 'muscles'> | undefined,
-): Partial<Record<MuscleGroup, MuscleWeekStat>> {
+/** 기록 하나의 자세한 부위별 세트 수와 볼륨 */
+export function sessionMuscleStats(session: Session, exerciseById: MusclesOf) {
   return muscleStats([session], exerciseById, session.startedAt, session.startedAt + 1);
+}
+
+/** 기록 하나의 큰 구분별 세트 수와 볼륨 */
+export function sessionGroupStats(session: Session, exerciseById: MusclesOf) {
+  return groupStats([session], exerciseById, session.startedAt, session.startedAt + 1);
 }
 
 /** 최근 3회 세션에서 e1RM이 연속으로 떨어졌는지 */
@@ -406,4 +424,76 @@ export function periodSummary(sessions: Session[], from: number, to: number): Pe
   }
   out.exercises = [...byId.values()].sort((a, b) => b.volume - a.volume || b.sets - a.sets);
   return out;
+}
+
+/** 추이를 볼 범위: 전체, 운동 하나, 큰 구분 하나, 자세한 부위 하나 */
+export type TrendScope =
+  | { kind: 'all' }
+  | { kind: 'exercise'; id: string }
+  | { kind: 'group'; group: MuscleGroup }
+  | { kind: 'muscle'; muscle: Muscle };
+
+export interface TrendPoint extends EntrySummary {
+  from: number;
+  to: number;
+  /** 범위에 드는 본운동 세트가 있는 기록 수 */
+  sessions: number;
+  /** 기간 안에서 가장 높은 추정 1RM. 범위가 운동 하나일 때만 구한다 */
+  e1rm: number | null;
+}
+
+/** 차트 한 장에 그리는 기간 수 */
+export const TREND_COUNT: Record<PeriodKind, number> = { week: 12, month: 12, year: 5 };
+
+/**
+ * 지금이 속한 기간까지 count개 기간의 합계 (오래된 순).
+ * 부위로 볼 때는 그 부위를 쓰는 운동의 세트와 볼륨을 그대로 센다(muscleStats와 같은 규칙).
+ */
+export function trendSeries(
+  sessions: Session[],
+  exerciseById: MusclesOf,
+  scope: TrendScope,
+  kind: PeriodKind,
+  now: number,
+  count: number = TREND_COUNT[kind],
+): TrendPoint[] {
+  const points: TrendPoint[] = [];
+  for (let ago = count - 1; ago >= 0; ago--) {
+    points.push({ ...periodRange(kind, now, ago), sessions: 0, sets: 0, volume: 0, restSec: 0, restCount: 0, e1rm: null });
+  }
+  const inScope = (exerciseId: string): boolean => {
+    if (scope.kind === 'all') return true;
+    if (scope.kind === 'exercise') return exerciseId === scope.id;
+    const muscles = musclesOf(exerciseById, exerciseId);
+    return scope.kind === 'muscle' ? muscles.includes(scope.muscle) : muscles.some((m) => GROUP_OF[m] === scope.group);
+  };
+  for (const session of sessions) {
+    const p = points.find((x) => session.startedAt >= x.from && session.startedAt < x.to);
+    if (!p) continue;
+    let any = false;
+    for (const entry of session.exercises) {
+      if (!inScope(entry.exerciseId)) continue;
+      const e = entrySummary(entry);
+      if (e.sets === 0) continue;
+      any = true;
+      p.sets += e.sets;
+      p.volume += e.volume;
+      p.restSec += e.restSec;
+      p.restCount += e.restCount;
+      if (scope.kind === 'exercise') {
+        const b = bestSet(entry);
+        if (b && (p.e1rm == null || b.e1rm > p.e1rm)) p.e1rm = b.e1rm;
+      }
+    }
+    if (any) p.sessions += 1;
+  }
+  return points;
+}
+
+/** 값이 있는 바로 앞 기간과의 차이. 그 기간이나 앞 기간에 값이 없으면 null */
+export function trendDelta(values: (number | null)[], index: number): number | null {
+  const v = values[index];
+  if (v == null) return null;
+  for (let i = index - 1; i >= 0; i--) if (values[i] != null) return v - values[i]!;
+  return null;
 }
