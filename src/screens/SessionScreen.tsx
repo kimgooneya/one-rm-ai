@@ -2,13 +2,14 @@ import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
 import { Button, IconButton, Num, PrBadge, SectionTitle, Stat, Title, confirm, s } from '../components/ui';
-import { MUSCLE_ORDER, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
+import { GROUP_LABEL, GROUP_MUSCLES, GROUP_ORDER, MUSCLE_LABEL, MUSCLE_ORDER, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import {
   SESSION_LEVEL_STEPS,
   avgRestSec,
   bestE1rm,
   entrySummary,
   newE1rmPRs,
+  sessionGroupStats,
   sessionMuscleStats,
   sessionSetCount,
   sessionVolume,
@@ -21,7 +22,7 @@ import { modeOf } from '../lib/mode';
 import { programFromEntries } from '../lib/program';
 import { useStore } from '../store';
 import { c, f, rpeColor, themed } from '../theme';
-import type { MuscleGroup } from '../types';
+import type { Muscle } from '../types';
 
 export function SessionScreen(props: { id: string; onBack: () => void; onEdit: () => void; onOpenProgram: (id: string) => void }) {
   const { sessions, exerciseById, exerciseName, settings, deleteSession, saveProgram } = useStore();
@@ -52,9 +53,11 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
   const sessionRpe = session.post?.sessionRpe ?? null;
   // 부위별 본운동 세트 수. 많이 한 부위부터 적는다
   const muscleStat = sessionMuscleStats(session, exerciseById);
-  const muscleSets: Partial<Record<MuscleGroup, number>> = {};
+  const muscleSets: Partial<Record<Muscle, number>> = {};
   for (const m of MUSCLE_ORDER) if (muscleStat[m]?.sets) muscleSets[m] = muscleStat[m]!.sets;
-  const trained = MUSCLE_ORDER.filter((m) => muscleSets[m]).sort((a, b) => muscleSets[b]! - muscleSets[a]!);
+  // 큰 구분은 한 세트가 그 안의 여러 부위에 걸쳐도 한 번만 센다
+  const groupStat = sessionGroupStats(session, exerciseById);
+  const trained = GROUP_ORDER.filter((g) => groupStat[g]?.sets).sort((a, b) => groupStat[b]!.sets - groupStat[a]!.sets);
 
   const duration = sessionDurationSec(session);
 
@@ -106,8 +109,17 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
             <BodyFigure view="front" sets={muscleSets} steps={SESSION_LEVEL_STEPS} height={190} label="앞모습 운동한 부위 그림" />
             <BodyFigure view="back" sets={muscleSets} steps={SESSION_LEVEL_STEPS} height={190} label="뒷모습 운동한 부위 그림" />
             <View style={{ flex: 1, minWidth: 0, marginLeft: 4, borderBottomWidth: 1, borderColor: c.border }}>
-              {trained.map((m) => (
-                <MuscleRow key={m} muscle={m} sets={muscleSets[m]!} steps={SESSION_LEVEL_STEPS} />
+              {trained.map((g) => (
+                <View key={g} style={{ paddingBottom: 4 }}>
+                  <View accessible accessibilityLabel={`${GROUP_LABEL[g]} ${groupStat[g]!.sets}세트`} style={[s.row, { height: 34, borderTopWidth: 1, borderColor: c.border }]}>
+                    <Text style={[s.text, { flex: 1, fontSize: 14, fontWeight: '800' }]}>{GROUP_LABEL[g]}</Text>
+                    <Num style={{ fontSize: 24 }}>{groupStat[g]!.sets}</Num>
+                  </View>
+                  {g !== 'other' &&
+                    GROUP_MUSCLES[g]
+                      .filter((m) => muscleSets[m])
+                      .map((m) => <MuscleRow key={m} small label={MUSCLE_LABEL[m]} sets={muscleSets[m]!} steps={SESSION_LEVEL_STEPS} />)}
+                </View>
               ))}
             </View>
           </View>

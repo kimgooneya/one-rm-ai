@@ -24,6 +24,9 @@ import {
   entrySummary,
   periodRange,
   periodSummary,
+  groupStats,
+  trendDelta,
+  trendSeries,
 } from '../src/lib/calc';
 import type { Session, SetEntry, SetType } from '../src/types';
 
@@ -153,6 +156,12 @@ test('주간 부위별 집계', () => {
     quads: { sets: 2, effectiveSets: 1, volume: 1000 },
     glutes: { sets: 2, effectiveSets: 1, volume: 1000 },
   });
+  // 큰 구분은 한 세트가 그 안의 여러 부위에 걸쳐도 한 번만 센다
+  const row = () => ({ muscles: ['lats', 'midBack', 'biceps'] as const });
+  assert.deepEqual(groupStats([inWeek], () => ({ muscles: [...row().muscles] }), monday, monday + 7 * 86400_000), {
+    back: { sets: 2, effectiveSets: 1, volume: 1000 },
+    arms: { sets: 2, effectiveSets: 1, volume: 1000 },
+  });
   // 지워진 운동은 기타로 센다
   assert.deepEqual(Object.keys(muscleStats([inWeek], () => undefined, monday, monday + 7 * 86400_000)), ['other']);
 });
@@ -274,4 +283,49 @@ test('기간의 전체 합계와 운동별 합계', () => {
       ['bench', 1, 1, 400, null],
     ],
   );
+});
+
+test('추이: 기간별로 범위에 드는 운동의 합계를 낸다', () => {
+  const now = new Date(2026, 11, 2, 15).getTime();
+  const week = 7 * 86400_000;
+  const rest = (s: SetEntry, restSec: number) => ({ ...s, restSec });
+  const sessions = [
+    session('a', now - 2 * week, 'squat', [set(100, 5, 8), rest(set(100, 5, 8), 120)]),
+    session('b', now - 2 * week + 1000, 'bench', [set(80, 5, 8)]),
+    session('c', now, 'squat', [set(110, 5, 9), rest(set(105, 5, 8), 200), set(60, 5, null, 'warmup')]),
+    // 차트에 드는 기간보다 오래된 기록은 뺀다
+    session('d', now - 10 * week, 'squat', [set(200, 1, 10)]),
+  ];
+  const byId = (id: string) => ({ muscles: id === 'squat' ? (['quads', 'glutes'] as const) : (['midChest'] as const) }) as never;
+
+  const all = trendSeries(sessions, byId, { kind: 'all' }, 'week', now, 4);
+  assert.equal(all.length, 4);
+  assert.deepEqual(all.map((p) => p.volume), [0, 1400, 0, 1075]);
+  assert.deepEqual(all.map((p) => p.sessions), [0, 2, 0, 1]);
+  assert.deepEqual(all.map((p) => avgRestSec(p)), [null, 120, null, 200]);
+  // 전체나 부위로 볼 때는 추정 1RM을 구하지 않는다
+  assert.equal(all[3].e1rm, null);
+
+  const squat = trendSeries(sessions, byId, { kind: 'exercise', id: 'squat' }, 'week', now, 4);
+  assert.deepEqual(squat.map((p) => p.volume), [0, 1000, 0, 1075]);
+  assert.equal(squat[1].e1rm, e1rm(100, 5, 8));
+  assert.equal(squat[3].e1rm, e1rm(110, 5, 9));
+  assert.equal(squat[0].e1rm, null);
+
+  // 자세한 부위와 큰 구분 모두 그 부위를 쓰는 운동을 센다
+  assert.deepEqual(trendSeries(sessions, byId, { kind: 'muscle', muscle: 'glutes' }, 'week', now, 4).map((p) => p.sets), [0, 2, 0, 2]);
+  assert.deepEqual(trendSeries(sessions, byId, { kind: 'group', group: 'chest' }, 'week', now, 4).map((p) => p.sets), [0, 1, 0, 0]);
+  assert.deepEqual(trendSeries(sessions, byId, { kind: 'group', group: 'back' }, 'week', now, 4).map((p) => p.sets), [0, 0, 0, 0]);
+
+  // 달 단위: 2주 전은 11월이다
+  assert.deepEqual(trendSeries(sessions, byId, { kind: 'all' }, 'month', now, 2).map((p) => p.sessions), [2, 1]);
+});
+
+test('추이: 값이 있는 바로 앞 기간과의 차이', () => {
+  const values = [null, 100, null, 105, 102];
+  assert.equal(trendDelta(values, 3), 5);
+  assert.equal(trendDelta(values, 4), -3);
+  // 앞에 값이 없거나 그 기간에 값이 없으면 차이도 없다
+  assert.equal(trendDelta(values, 1), null);
+  assert.equal(trendDelta(values, 2), null);
 });

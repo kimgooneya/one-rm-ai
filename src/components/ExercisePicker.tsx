@@ -1,30 +1,30 @@
 import React, { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { BUILTIN_EXERCISES, MUSCLE_LABEL, MUSCLE_ORDER } from '../data/exercises';
+import { BUILTIN_EXERCISES, GROUP_OF, MUSCLE_GROUPS, MUSCLE_LABEL } from '../data/exercises';
 import { DEFAULT_MODE, modeOf, modeTags } from '../lib/mode';
 import { toggleMuscle } from '../lib/muscles';
 import { useStore } from '../store';
 import { c } from '../theme';
-import type { Exercise, ExerciseMode, MuscleGroup } from '../types';
+import type { Exercise, ExerciseMode, Muscle, MuscleGroup } from '../types';
 import { Button, Chip, Icon, Label, Sheet, TextField, confirm, s } from './ui';
 
-const musclesText = (list: MuscleGroup[]) => list.map((m) => MUSCLE_LABEL[m]).join(' · ');
+const musclesText = (list: Muscle[]) => list.map((m) => MUSCLE_LABEL[m]).join(' · ');
 
-/** 부위를 여러 개 고르는 칩 묶음 */
-function MuscleChips(props: { value: MuscleGroup[]; onChange: (v: MuscleGroup[]) => void }) {
+/** 부위를 여러 개 고르는 칩 묶음. 큰 구분마다 한 줄에 자세한 부위를 늘어놓는다 */
+function MuscleChips(props: { value: Muscle[]; onChange: (v: Muscle[]) => void }) {
   return (
     <View>
       <Label>부위</Label>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        {MUSCLE_ORDER.map((m) => (
-          <Chip
-            key={m}
-            label={MUSCLE_LABEL[m]}
-            active={props.value.includes(m)}
-            onPress={() => props.onChange(toggleMuscle(props.value, m))}
-          />
-        ))}
-      </View>
+      {MUSCLE_GROUPS.map((g) => (
+        <View key={g.group} style={{ flexDirection: 'row', paddingVertical: 5, borderTopWidth: 1, borderColor: c.border }}>
+          <Text style={[s.hint, { width: 38, lineHeight: 36 }]}>{g.group === 'other' ? '' : g.label}</Text>
+          <View style={{ flex: 1, minWidth: 0, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {g.muscles.map(([m, label]) => (
+              <Chip key={m} label={label} active={props.value.includes(m)} onPress={() => props.onChange(toggleMuscle(props.value, m))} />
+            ))}
+          </View>
+        </View>
+      ))}
       <Text style={[s.sub, { marginTop: 8 }]}>여러 개를 고를 수 있습니다. 고른 부위마다 세트를 하나씩 셉니다.</Text>
     </View>
   );
@@ -51,17 +51,17 @@ function ModeChips(props: { value: ExerciseMode; onChange: (v: ExerciseMode) => 
 export function ExercisePicker(props: { visible: boolean; onClose: () => void; onPick: (exerciseId: string) => void }) {
   const { exercises, addCustomExercise, renameCustomExercise, deleteCustomExercise, setExerciseSetup, settings } = useStore();
   const [query, setQuery] = useState('');
-  const [muscle, setMuscle] = useState<MuscleGroup | null>(null);
+  const [group, setGroup] = useState<MuscleGroup | null>(null);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
   /** 새 운동을 추가하거나 부위를 고치는 동안 고른 부위 */
-  const [picked, setPicked] = useState<MuscleGroup[]>(['other']);
+  const [picked, setPicked] = useState<Muscle[]>(['other']);
   /** 새 운동을 추가하거나 운동을 고치는 동안 고른 기록 방식 */
   const [mode, setMode] = useState<ExerciseMode>(DEFAULT_MODE);
   const [editing, setEditing] = useState<Exercise | null>(null);
 
   const q = query.trim().toLowerCase();
-  const list = exercises.filter((x) => !x.deleted && (!muscle || x.muscles.includes(muscle)) && (!q || x.name.toLowerCase().includes(q)));
+  const list = exercises.filter((x) => !x.deleted && (!group || x.muscles.some((m) => GROUP_OF[m] === group)) && (!q || x.name.toLowerCase().includes(q)));
 
   const close = () => {
     setQuery('');
@@ -145,9 +145,9 @@ export function ExercisePicker(props: { visible: boolean; onClose: () => void; o
         <View>
           <TextField label="운동 검색" value={query} onChange={setQuery} placeholder="운동 검색" />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 10 }}>
-            <Chip label="전체" active={muscle == null} onPress={() => setMuscle(null)} />
-            {MUSCLE_ORDER.map((m) => (
-              <Chip key={m} label={MUSCLE_LABEL[m]} active={muscle === m} onPress={() => setMuscle(m)} />
+            <Chip label="전체" active={group == null} onPress={() => setGroup(null)} />
+            {MUSCLE_GROUPS.map((g) => (
+              <Chip key={g.group} label={g.label} active={group === g.group} onPress={() => setGroup(g.group)} />
             ))}
           </View>
           {list.map((x) => (
@@ -190,7 +190,7 @@ export function ExercisePicker(props: { visible: boolean; onClose: () => void; o
             style={{ marginTop: 14 }}
             onPress={() => {
               setNewName(query.trim());
-              setPicked([muscle ?? 'other']);
+              setPicked(['other']);
               setMode(DEFAULT_MODE);
               setAdding(true);
             }}

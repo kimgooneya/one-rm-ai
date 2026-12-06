@@ -1,23 +1,28 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
+import { ChartPoint, TrendChart } from '../components/TrendChart';
 import { Chip, IconButton, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
-import { FIGURE_MUSCLES, FigureView } from '../data/bodyFigure';
-import { MUSCLE_LABEL, RPE_VALUES } from '../data/exercises';
+import { FigureView } from '../data/bodyFigure';
+import { GROUP_LABEL, GROUP_MUSCLES, MUSCLE_GROUPS, MUSCLE_LABEL, RPE_VALUES } from '../data/exercises';
 import {
   DAY_MS,
   EFFECTIVE_RPE,
+  TREND_COUNT,
   WEEK_LEVEL_STEPS,
   WEEK_MS,
   avgRestSec,
   bestPerSession,
   exerciseHistory,
+  groupStats,
   isE1rmDeclining,
   muscleStats,
   periodRange,
   periodSummary,
   repPRs,
   rpeRatio,
+  trendDelta,
+  trendSeries,
   weekStart,
   weightFor,
 } from '../lib/calc';
@@ -25,17 +30,18 @@ import { fmtDuration, fmtInt, fmtMonthDay, fmtNum, fmtShortDate } from '../lib/f
 import { modeOf } from '../lib/mode';
 import { useStore } from '../store';
 import { c, themed } from '../theme';
-import type { MuscleGroup } from '../types';
-import type { PeriodKind } from '../lib/calc';
+import type { Muscle, MuscleGroup } from '../types';
+import type { PeriodKind, TrendPoint, TrendScope } from '../lib/calc';
 
 const CHART_POINTS = 12;
 const CHART_HEIGHT = 110;
 const TABLE_REPS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // RPE 표처럼 10부터 적는다. 자주 쓰는 높은 RPE가 스크롤 없이 보인다
 const TABLE_RPES = [...RPE_VALUES].reverse();
-const FIGURE_VIEWS: [FigureView, string][] = [
-  ['front', '앞'],
-  ['back', '뒤'],
+// 그림마다 그 아래에 적는 큰 구분. 그 쪽 그림에서 주로 보이는 부위다
+const FIGURE_VIEWS: [FigureView, string, MuscleGroup[]][] = [
+  ['front', '앞', ['chest', 'shoulders', 'arms', 'core']],
+  ['back', '뒤', ['back', 'legs']],
 ];
 
 export function StatsScreen() {
@@ -55,8 +61,14 @@ export function StatsScreen() {
   const weekName = weeksAgo === 0 ? '이번 주' : weeksAgo === 1 ? '지난주' : '';
   const weekSets = useMemo(() => {
     const stats = muscleStats(sessions, exerciseById, weekFrom, weekFrom + WEEK_MS);
+    const out: Partial<Record<Muscle, number>> = {};
+    for (const m of Object.keys(stats) as Muscle[]) out[m] = stats[m]!.effectiveSets;
+    return out;
+  }, [sessions, exerciseById, weekFrom]);
+  const weekGroupSets = useMemo(() => {
+    const stats = groupStats(sessions, exerciseById, weekFrom, weekFrom + WEEK_MS);
     const out: Partial<Record<MuscleGroup, number>> = {};
-    for (const m of Object.keys(stats) as MuscleGroup[]) out[m] = stats[m]!.effectiveSets;
+    for (const g of Object.keys(stats) as MuscleGroup[]) out[g] = stats[g]!.effectiveSets;
     return out;
   }, [sessions, exerciseById, weekFrom]);
 
@@ -123,14 +135,22 @@ export function StatsScreen() {
       </View>
       {/* 왼쪽 열은 앞모습과 앞에서 보이는 부위, 오른쪽 열은 뒷모습과 뒤에서 보이는 부위 */}
       <View style={[s.row, { gap: 20, alignItems: 'flex-start' }]}>
-        {FIGURE_VIEWS.map(([view, viewLabel]) => (
+        {FIGURE_VIEWS.map(([view, viewLabel, groups]) => (
           <View key={view} style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.hint}>{viewLabel}</Text>
             <View style={{ alignItems: 'center', marginTop: 4, marginBottom: 10 }}>
               <BodyFigure view={view} sets={weekSets} steps={WEEK_LEVEL_STEPS} height={300} label={`${viewLabel}모습 부위별 유효 세트 그림`} />
             </View>
-            {FIGURE_MUSCLES[view].map((m) => (
-              <MuscleRow key={m} muscle={m} sets={weekSets[m] ?? 0} steps={WEEK_LEVEL_STEPS} />
+            {groups.map((g) => (
+              <View key={g} style={{ marginBottom: 10 }}>
+                <View accessible accessibilityLabel={`${GROUP_LABEL[g]} ${weekGroupSets[g] ?? 0}세트`} style={[s.row, ms.group]}>
+                  <Text style={[s.text, { flex: 1, fontWeight: '800', color: weekGroupSets[g] ? c.text : c.faint }]}>{GROUP_LABEL[g]}</Text>
+                  <Num style={{ fontSize: 24, color: weekGroupSets[g] ? c.text : c.faint }}>{weekGroupSets[g] ?? 0}</Num>
+                </View>
+                {GROUP_MUSCLES[g].map((m) => (
+                  <MuscleRow key={m} small label={MUSCLE_LABEL[m]} sets={weekSets[m] ?? 0} steps={WEEK_LEVEL_STEPS} />
+                ))}
+              </View>
             ))}
           </View>
         ))}
@@ -140,12 +160,15 @@ export function StatsScreen() {
           그림에 없는 {MUSCLE_LABEL.other} 부위 <Num style={{ fontSize: 15 }}>{weekSets.other}</Num>세트
         </Text>
       )}
-      <View style={{ marginTop: 14 }}>
+      <View style={{ marginTop: 4 }}>
         <LevelLegend steps={WEEK_LEVEL_STEPS} />
       </View>
       <Text style={[s.hint, { marginTop: 8 }]}>
-        RPE {EFFECTIVE_RPE} 이상, 실패, AMRAP 세트만 셉니다. 워밍업은 제외합니다.
+        RPE {EFFECTIVE_RPE} 이상, 실패, AMRAP 세트만 셉니다. 워밍업은 제외합니다. 가슴·등 같은 큰 구분은 한 세트가 그 안의
+        여러 부위에 걸쳐도 한 번만 셉니다.
       </Text>
+
+      <TrendSection now={now} exerciseIds={exerciseIds} exerciseId={selected} onPickExercise={setPicked} />
 
       <PeriodSection now={now} />
 
@@ -156,7 +179,7 @@ export function StatsScreen() {
         <View>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingBottom: 18 }}>
             {exerciseIds.map((id) => (
-              <Chip key={id} label={exerciseName(id)} active={id === selected} onPress={() => setPicked(id)} />
+              <Chip key={id} label={exerciseName(id)} a11y={`${exerciseName(id)} 기록`} active={id === selected} onPress={() => setPicked(id)} />
             ))}
           </ScrollView>
 
@@ -282,10 +305,168 @@ export function StatsScreen() {
   );
 }
 
-const PERIODS: { kind: PeriodKind; label: string; unit: string; names: [string, string] }[] = [
-  { kind: 'week', label: '주간', unit: '주', names: ['이번 주', '지난주'] },
-  { kind: 'month', label: '월간', unit: '달', names: ['이번 달', '지난달'] },
-  { kind: 'year', label: '연간', unit: '해', names: ['올해', '작년'] },
+type ScopeKind = 'all' | 'exercise' | 'muscle';
+const SCOPES: [ScopeKind, string][] = [
+  ['all', '전체'],
+  ['exercise', '운동별'],
+  ['muscle', '부위별'],
+];
+/** 추이에서 고르는 큰 구분. 기타는 뺀다 */
+const TREND_GROUPS = MUSCLE_GROUPS.filter((g) => g.group !== 'other');
+
+/** 차트의 기간 이름과 가로축 글자 */
+function periodNames(kind: PeriodKind, p: TrendPoint, index: number, count: number): { name: string; tick: string } {
+  const d = new Date(p.from);
+  if (kind === 'week') {
+    // 칸이 좁아 한 칸 걸러 적는다. 마지막 칸(이번 주)은 항상 적는다
+    return { name: `${fmtMonthDay(p.from)} – ${fmtMonthDay(p.to - DAY_MS)}`, tick: (count - 1 - index) % 2 === 0 ? fmtMonthDay(p.from) : '' };
+  }
+  if (kind === 'month') return { name: `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}`, tick: String(d.getMonth() + 1) };
+  return { name: String(d.getFullYear()), tick: String(d.getFullYear()) };
+}
+
+/**
+ * 주·달·해 단위로 볼륨, 평균 휴식, 최고 추정 1RM이 어떻게 변했는지 차트로 본다.
+ * 전체, 운동 하나, 부위(큰 구분이나 자세한 부위) 하나를 골라 본다.
+ */
+function TrendSection(props: { now: number; exerciseIds: string[]; exerciseId: string | null; onPickExercise: (id: string) => void }) {
+  const { sessions, exerciseById, exerciseName, settings } = useStore();
+  const u = settings.unit;
+  const [kind, setKind] = useState<PeriodKind>('week');
+  const [scopeKind, setScopeKind] = useState<ScopeKind>('all');
+  const [group, setGroup] = useState<MuscleGroup>('chest');
+  /** 큰 구분 안에서 고른 자세한 부위. null이면 그 구분 전체 */
+  const [muscle, setMuscle] = useState<Muscle | null>(null);
+  /** 고른 기간. null이면 기록이 있는 마지막 기간 */
+  const [picked, setPicked] = useState<number | null>(null);
+
+  const scope: TrendScope | null =
+    scopeKind === 'all'
+      ? { kind: 'all' }
+      : scopeKind === 'exercise'
+        ? props.exerciseId
+          ? { kind: 'exercise', id: props.exerciseId }
+          : null
+        : muscle
+          ? { kind: 'muscle', muscle }
+          : { kind: 'group', group };
+  // 맨몸 운동과 시간 기준 운동은 추정 1RM을 계산하지 않는다
+  const mode = modeOf(props.exerciseId ? exerciseById(props.exerciseId) : undefined);
+  const withE1rm = scope?.kind === 'exercise' && !mode.bodyweight && !mode.timed;
+  const series = scope ? trendSeries(sessions, exerciseById, scope, kind, props.now) : [];
+
+  const count = TREND_COUNT[kind];
+  let last = series.length - 1;
+  while (last > 0 && series[last].sessions === 0) last--;
+  if (!series[last]?.sessions) last = count - 1;
+  const selected = picked ?? last;
+
+  const chart = (title: string, value: (p: TrendPoint) => number | null) => {
+    const values = series.map(value);
+    const points: ChartPoint[] = series.map((p, i) => ({ ...periodNames(kind, p, i, count), value: values[i] }));
+    return { title, points, delta: trendDelta(values, selected), selected, onSelect: setPicked };
+  };
+  const empty = '이 범위에는 기록이 없습니다.';
+  const period = PERIODS.find((p) => p.kind === kind)!;
+
+  return (
+    <View>
+      <SectionTitle right={`최근 ${count}${period.span}`}>추이</SectionTitle>
+      <View style={[s.row, { gap: 6 }]}>
+        {PERIODS.map((p) => (
+          <Chip
+            key={p.kind}
+            label={p.label}
+            a11y={`${p.label} 추이`}
+            active={p.kind === kind}
+            onPress={() => {
+              setKind(p.kind);
+              setPicked(null);
+            }}
+          />
+        ))}
+      </View>
+      <View style={[s.row, { gap: 6, marginTop: 8 }]}>
+        {SCOPES.map(([k, label]) => (
+          <Chip key={k} label={label} a11y={`${label} 추이`} active={k === scopeKind} onPress={() => setScopeKind(k)} />
+        ))}
+      </View>
+
+      {scopeKind === 'exercise' && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} style={{ marginTop: 8 }}>
+          {props.exerciseIds.map((id) => (
+            <Chip
+              key={id}
+              label={exerciseName(id)}
+              a11y={`${exerciseName(id)} 추이`}
+              active={id === props.exerciseId}
+              onPress={() => props.onPickExercise(id)}
+            />
+          ))}
+        </ScrollView>
+      )}
+      {scopeKind === 'muscle' && (
+        <View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} style={{ marginTop: 8 }}>
+            {TREND_GROUPS.map((g) => (
+              <Chip
+                key={g.group}
+                label={g.label}
+                a11y={`${g.label} 추이`}
+                active={g.group === group}
+                onPress={() => {
+                  setGroup(g.group);
+                  setMuscle(null);
+                }}
+              />
+            ))}
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }} style={{ marginTop: 8 }}>
+            <Chip label={`${GROUP_LABEL[group]} 전체`} active={muscle == null} onPress={() => setMuscle(null)} />
+            {GROUP_MUSCLES[group].map((m) => (
+              <Chip key={m} label={MUSCLE_LABEL[m]} a11y={`${MUSCLE_LABEL[m]} 추이`} active={m === muscle} onPress={() => setMuscle(m)} />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+
+      {!scope ? (
+        <Text style={[s.sub, { marginTop: 14 }]}>운동을 기록하면 운동별 추이가 여기에 표시됩니다.</Text>
+      ) : (
+        <View>
+          {withE1rm && (
+            <TrendChart
+              {...chart('최고 추정 1RM', (p) => p.e1rm)}
+              unit={u}
+              format={(v) => fmtNum(v)}
+              line
+              hotMax
+              empty="추정 1RM을 낼 수 있는 세트(12회 이하)가 없습니다."
+            />
+          )}
+          <TrendChart {...chart('볼륨', (p) => (p.sessions > 0 ? p.volume : null))} unit={u} format={fmtInt} empty={empty} />
+          {scopeKind === 'muscle' ? (
+            <TrendChart {...chart('세트', (p) => (p.sessions > 0 ? p.sets : null))} format={String} empty={empty} />
+          ) : (
+            <TrendChart {...chart('평균 휴식', avgRestSec)} format={fmtDuration} empty="잰 휴식 시간이 없습니다." />
+          )}
+          <Text style={[s.hint, { marginTop: 10 }]}>
+            막대나 점을 누르면 그 기간의 값을 봅니다. 워밍업은 제외합니다.
+            {scopeKind === 'muscle'
+              ? ' 그 부위를 쓰는 운동의 세트와 볼륨을 그대로 셉니다.'
+              : ' 평균 휴식은 같은 운동의 세트 사이에 쉰 시간입니다.'}
+            {withE1rm && ' 최고 추정 1RM은 그 기간에 가장 높았던 값이고, 차트에서 가장 높은 값은 열 색입니다.'}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+const PERIODS: { kind: PeriodKind; label: string; unit: string; span: string; names: [string, string] }[] = [
+  { kind: 'week', label: '주간', unit: '주', span: '주', names: ['이번 주', '지난주'] },
+  { kind: 'month', label: '월간', unit: '달', span: '개월', names: ['이번 달', '지난달'] },
+  { kind: 'year', label: '연간', unit: '해', span: '년', names: ['올해', '작년'] },
 ];
 
 /** 주·달·해를 골라 그 기간의 전체 합계와 운동별 세트 수, 볼륨, 평균 휴식을 본다 */
@@ -395,6 +576,10 @@ function PeriodSection(props: { now: number }) {
     </View>
   );
 }
+
+const ms = themed(() => ({
+  group: { height: 38, borderTopWidth: 2, borderColor: c.text },
+}));
 
 const ps = themed(() => ({
   head: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'right' },
