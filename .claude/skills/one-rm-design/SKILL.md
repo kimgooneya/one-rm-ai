@@ -52,6 +52,7 @@ description: 1RM 일지 앱의 시각 디자인 지침("철과 초크")과 AI가
 - 모든 것을 감싼 둥근 카드와 같은 크기의 카드 격자 → 괘선과 여백, 크기 차이
 - 화면마다 같은 크기와 굵기의 글자 → 큰 숫자, 작은 이름, 흐린 보조 설명 세 단계
 - 버튼마다 붙은 아이콘, 빈 화면의 큰 그림 → 글자만
+- 막대마다 숫자를 적거나 계열마다 색을 달리한 차트 → `TrendChart`(값 한 가지, 초크 농도의 막대, 누른 기간의 큰 숫자 하나, 열 색은 최고 기록에만)
 - 색으로만 구분한 요약 타일 세 개 → `Stat`(큰 숫자, 작은 단위, 이름)
 - 의미 없이 가운데 정렬한 내용 → 장부처럼 왼쪽 정렬, 숫자 열은 오른쪽 정렬
 
@@ -70,6 +71,7 @@ description: 1RM 일지 앱의 시각 디자인 지침("철과 초크")과 AI가
 npx expo export --platform web
 node .claude/skills/one-rm-design/scripts/screenshots.js dist <출력 폴더>
 THEME=light node .claude/skills/one-rm-design/scripts/screenshots.js dist <출력 폴더>   # 밝은 테마
+HEIGHT=3400 node .claude/skills/one-rm-design/scripts/screenshots.js dist <출력 폴더>   # 통계처럼 긴 화면을 한 장에
 ```
 
 예시 기록을 넣고 홈, 운동 기록, RPE 선택, 세트 상세, 무게 휠, 운동 후, 기록, 기록 상세, 통계, 설정, 프로필, 운동 전, 첫 실행 화면을 390×844 크기로 찍는다. `playwright` 또는 `playwright-core`가 필요하다. 없으면 프로젝트 밖 임시 폴더에 `npm install playwright-core`로 설치하고 `NODE_PATH`로 그 `node_modules`를 가리킨다. 프로젝트의 의존성에는 추가하지 않는다.

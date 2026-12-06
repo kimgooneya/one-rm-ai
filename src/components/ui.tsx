@@ -131,11 +131,18 @@ export function SectionTitle(props: { children: React.ReactNode; right?: string;
   );
 }
 
-export function Chip(props: { label: string; active?: boolean; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
+export function Chip(props: {
+  label: string;
+  active?: boolean;
+  onPress?: () => void;
+  style?: StyleProp<ViewStyle>;
+  /** 같은 글자의 칩이 한 화면에 둘 있을 때 구분하는 접근성 이름. 없으면 label을 쓴다 */
+  a11y?: string;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.label}
+      accessibilityLabel={props.a11y ?? props.label}
       accessibilityState={{ selected: !!props.active }}
       onPress={props.onPress}
       style={[s.chip, props.active && s.selected, props.style]}

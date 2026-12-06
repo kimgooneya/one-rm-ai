@@ -1,6 +1,6 @@
 // 웹 번들에 예시 기록을 넣고 주요 화면을 폰 크기로 찍는다.
 // 사용법: node screenshots.js <dist 폴더> <출력 폴더>
-// 밝은 테마로 찍으려면 THEME=light 를 앞에 붙인다.
+// 밝은 테마로 찍으려면 THEME=light 를 앞에 붙인다. 긴 화면을 한 장에 보려면 HEIGHT=3200 처럼 화면 높이를 준다.
 // playwright 또는 playwright-core 가 필요하다 (NODE_PATH로 위치를 알려 줄 수 있다).
 const http = require('http');
 const fs = require('fs');
@@ -89,7 +89,7 @@ async function launch() {
   let failed = 0;
 
   const open = async (kv) => {
-    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    const ctx = await browser.newContext({ viewport: { width: 390, height: Number(process.env.HEIGHT) || 844 }, deviceScaleFactor: 2 });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log('화면 오류:', e.message));
     await page.goto(url);
@@ -200,6 +200,12 @@ async function launch() {
   await step('통계', async () => {
     await tap(page, '통계 탭');
     await shot(page, '13-stats', true);
+    await tap(page, '운동별 추이');
+    await shot(page, '13a-stats-exercise', true);
+    await tap(page, '부위별 추이');
+    await tap(page, '하체 추이');
+    await tap(page, '월간 추이');
+    await shot(page, '13b-stats-muscle', true);
   });
   await step('설정', async () => {
     await tap(page, '설정 탭');

@@ -1,23 +1,37 @@
 export type SetType = 'warmup' | 'work' | 'top' | 'backoff' | 'drop' | 'amrap';
 
-export type MuscleGroup =
-  | 'chest'
-  | 'back'
-  | 'shoulders'
+/** 부위의 큰 구분 */
+export type MuscleGroup = 'chest' | 'back' | 'shoulders' | 'arms' | 'core' | 'legs' | 'other';
+
+/** 자세한 부위. 큰 구분마다 어떤 부위가 드는지는 data/exercises.ts의 MUSCLE_GROUPS에 있다 */
+export type Muscle =
+  | 'upperChest'
+  | 'midChest'
+  | 'lowerChest'
+  | 'traps'
+  | 'lats'
+  | 'midBack'
+  | 'erectors'
+  | 'frontDelts'
+  | 'sideDelts'
+  | 'rearDelts'
+  | 'biceps'
+  | 'triceps'
+  | 'forearms'
+  | 'abs'
+  | 'obliques'
   | 'quads'
   | 'hamstrings'
   | 'glutes'
-  | 'biceps'
-  | 'triceps'
+  | 'adductors'
   | 'calves'
-  | 'core'
   | 'other';
 
 export interface Exercise {
   id: string;
   name: string;
-  /** 이 운동으로 세트를 세는 부위. 하나 이상이고, 부위마다 세트를 하나씩 센다 */
-  muscles: MuscleGroup[];
+  /** 이 운동으로 세트를 세는 자세한 부위. 하나 이상이고, 부위마다 세트를 하나씩 센다 */
+  muscles: Muscle[];
   custom?: boolean;
   /** 사용자가 지운 운동. 운동 선택 목록에서만 빠지고, 지난 기록에 이름과 부위가 남도록 저장은 해 둔다 */
   deleted?: boolean;
@@ -107,8 +121,11 @@ export interface Settings {
   restTargetSec: number;
   /** 운동(exerciseId)마다 따로 정한 휴식 시간(초). 여기 없는 운동은 기본값을 쓴다. 예전 설정과 백업에는 없다 */
   restByExercise?: Record<string, number>;
-  /** 운동(exerciseId)마다 사용자가 고친 부위. 여기 없는 운동은 원래 부위를 쓴다. 예전 설정과 백업에는 없다 */
-  musclesByExercise?: Record<string, MuscleGroup[]>;
+  /**
+   * 운동(exerciseId)마다 사용자가 고친 부위. 여기 없는 운동은 원래 부위를 쓴다. 예전 설정과 백업에는 없다.
+   * 자세한 부위를 나누기 전에 저장된 값(chest, back 등)이 남아 있을 수 있어 cleanMuscles를 거쳐 읽는다
+   */
+  musclesByExercise?: Record<string, Muscle[]>;
   /** 화면 테마. 'system'은 기기의 화면 모드를 따른다. 예전 설정과 백업에는 없고, 없으면 어두운 테마다 */
   theme?: ThemeSetting;
   /** 지난번보다 올릴 때 한 번에 더하는 무게(증량 폭). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */

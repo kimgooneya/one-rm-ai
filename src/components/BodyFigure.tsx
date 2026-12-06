@@ -2,10 +2,9 @@ import React from 'react';
 import { Text, View } from 'react-native';
 import Svg, { Polygon } from 'react-native-svg';
 import { FIGURE_BASE, FIGURE_HEIGHT, FIGURE_PLATES, FIGURE_WIDTH, FigureView } from '../data/bodyFigure';
-import { MUSCLE_LABEL } from '../data/exercises';
 import { LevelSteps, MuscleLevel, muscleLevel } from '../lib/calc';
 import { c } from '../theme';
-import type { MuscleGroup } from '../types';
+import type { Muscle } from '../types';
 import { Num, s } from './ui';
 
 /**
@@ -25,7 +24,7 @@ function Swatch(props: { level: MuscleLevel }) {
 /** 부위별 세트 수를 열 색의 농도로 칠한 인체 그림 */
 export function BodyFigure(props: {
   view: FigureView;
-  sets: Partial<Record<MuscleGroup, number>>;
+  sets: Partial<Record<Muscle, number>>;
   steps: LevelSteps;
   height: number;
   label: string;
@@ -49,20 +48,23 @@ export function BodyFigure(props: {
   );
 }
 
-/** 그림 옆이나 아래에 적는 부위 한 줄. 앞의 네모는 그림에서 그 부위를 칠한 색이다 */
-export function MuscleRow(props: { muscle: MuscleGroup; sets: number; steps: LevelSteps }) {
+/**
+ * 그림 옆이나 아래에 적는 부위 한 줄. 앞의 네모는 그림에서 그 부위를 칠한 색이다.
+ * small은 큰 구분 아래에 적는 자세한 부위 줄이다.
+ */
+export function MuscleRow(props: { label: string; sets: number; steps: LevelSteps; small?: boolean }) {
   const color = props.sets > 0 ? c.text : c.faint;
   return (
     <View
       accessible
-      accessibilityLabel={`${MUSCLE_LABEL[props.muscle]} ${props.sets}세트`}
-      style={[s.row, { gap: 8, height: 36, borderTopWidth: 1, borderColor: c.border }]}
+      accessibilityLabel={`${props.label} ${props.sets}세트`}
+      style={[s.row, { gap: 8, height: props.small ? 30 : 36 }, !props.small && { borderTopWidth: 1, borderColor: c.border }]}
     >
       <Swatch level={muscleLevel(props.sets, props.steps)} />
-      <Text numberOfLines={1} style={[s.text, { flex: 1, minWidth: 0, fontSize: 14, color }]}>
-        {MUSCLE_LABEL[props.muscle]}
+      <Text numberOfLines={1} style={[s.text, { flex: 1, minWidth: 0, fontSize: props.small ? 13 : 14, color: props.small && props.sets > 0 ? c.sub : color }]}>
+        {props.label}
       </Text>
-      <Num style={{ fontSize: 24, color }}>{props.sets}</Num>
+      <Num style={{ fontSize: props.small ? 19 : 24, color }}>{props.sets}</Num>
     </View>
   );
 }

@@ -10,7 +10,7 @@ import type {
   BackupFile,
   Exercise,
   ExerciseEntry,
-  MuscleGroup,
+  Muscle,
   PostCheck,
   PreCheck,
   Session,
@@ -25,13 +25,13 @@ interface Store {
   exercises: Exercise[];
   exerciseById: (id: string) => Exercise | undefined;
   exerciseName: (id: string) => string;
-  addCustomExercise: (name: string, muscles: MuscleGroup[]) => Exercise;
+  addCustomExercise: (name: string, muscles: Muscle[]) => Exercise;
   /** 직접 추가한 운동의 이름을 바꾼다. 지난 기록에도 새 이름으로 보인다 */
   renameCustomExercise: (exerciseId: string, name: string) => void;
   /** 직접 추가한 운동을 운동 선택 목록에서 지운다. 지난 기록에는 이름이 남는다 */
   deleteCustomExercise: (exerciseId: string) => void;
   /** 운동의 부위를 고친다. null이면 고친 것을 지워 원래 부위로 되돌린다 */
-  setExerciseMuscles: (exerciseId: string, muscles: MuscleGroup[] | null) => void;
+  setExerciseMuscles: (exerciseId: string, muscles: Muscle[] | null) => void;
   /** 최신순 */
   sessions: Session[];
   active: Session | null;
@@ -130,7 +130,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const exerciseName = useCallback((id: string) => exerciseMap.get(id)?.name ?? '삭제된 운동', [exerciseMap]);
 
   const addCustomExercise = useCallback(
-    (name: string, muscles: MuscleGroup[]) => {
+    (name: string, muscles: Muscle[]) => {
       const ex: Exercise = { id: `custom-${newId()}`, name: name.trim(), muscles: cleanMuscles(muscles), custom: true };
       const next = [...custom, ex];
       setCustom(next);
@@ -162,7 +162,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const setExerciseMuscles = useCallback(
-    (exerciseId: string, muscles: MuscleGroup[] | null) => {
+    (exerciseId: string, muscles: Muscle[] | null) => {
       const edits = { ...settings.musclesByExercise };
       if (muscles) edits[exerciseId] = cleanMuscles(muscles);
       else delete edits[exerciseId];
