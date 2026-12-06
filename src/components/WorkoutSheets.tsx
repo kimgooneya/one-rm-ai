@@ -8,7 +8,11 @@ import { DurationWheels, HoldWheels, RepsWheel, WeightWheels } from './Wheel';
 
 /** 운동 중 화면에서 여는 시트들. 대상이 null이면 닫힌 상태다 */
 
-/** 세트의 RPE를 고른다. 값을 고르거나 지우면 닫힌다 */
+/**
+ * 세트의 RPE를 고른다. 수행 RPE(끝낸 뒤 실제로 느낀 것)와 목표 RPE(하기 전에 정한 것)를 위쪽 칩으로 오가며 따로 고른다.
+ * 값을 고르거나 지우면 닫힌다. 아직 하지 않은 세트는 목표부터, 끝낸 세트는 수행부터 보여 준다.
+ * onPickTarget이 없으면 수행 RPE만, targetOnly면 목표 RPE만 고른다.
+ */
 export function RpeSheet(props: {
   set: SetEntry | null;
   title: string;
@@ -17,27 +21,56 @@ export function RpeSheet(props: {
   /** 시간 기준 운동 */
   timed?: boolean;
   onPick: (rpe: number | null) => void;
+  onPickTarget?: (rpe: number | null) => void;
+  targetOnly?: boolean;
   onClose: () => void;
 }) {
   const { set } = props;
+  const [mode, setMode] = useState<'done' | 'target'>('done');
+  // 창을 열 때마다 그 세트에 맞는 쪽에서 시작한다
+  useEffect(() => {
+    if (set) setMode(props.targetOnly || (props.onPickTarget && !set.done) ? 'target' : 'done');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set?.id]);
+  const target = mode === 'target';
+  const value = set ? (target ? (set.plannedRpe ?? null) : set.rpe) : null;
+  const pick = (v: number | null) => (target ? props.onPickTarget?.(v) : props.onPick(v));
   return (
     <Sheet visible={!!set} onClose={props.onClose} title={props.title}>
       {set && (
         <View>
-          <Text style={[s.sub, { marginBottom: 10 }]}>{props.summary} · {props.timed ? '이 세트를 얼마나 힘들게 버텼나요?' : '이 세트를 끝냈을 때 몇 회 더 할 수 있었나요?'}</Text>
+          {props.onPickTarget && !props.targetOnly && (
+            <View style={{ flexDirection: 'row', gap: 6, marginBottom: 12 }}>
+              <Chip
+                label={`수행 RPE${set.rpe != null ? ` ${set.rpe}` : ''}`}
+                active={!target}
+                onPress={() => setMode('done')}
+              />
+              <Chip
+                label={`목표 RPE${set.plannedRpe != null ? ` ${set.plannedRpe}` : ''}`}
+                active={target}
+                onPress={() => setMode('target')}
+              />
+            </View>
+          )}
+          <Text style={[s.sub, { marginBottom: 10 }]}>
+            {target
+              ? `${props.summary} · 이 세트를 어느 정도 힘들게 할 계획인가요? 수행 RPE가 목표를 넘으면 다음에도 같은 무게로 갑니다.`
+              : `${props.summary} · ${props.timed ? '이 세트를 얼마나 힘들게 버텼나요?' : '이 세트를 끝냈을 때 몇 회 더 할 수 있었나요?'}`}
+          </Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -4 }}>
             {RPE_OPTIONS.map(([v, desc]) => {
-              const on = set.rpe === v;
+              const on = value === v;
               return (
                 <View key={v} style={{ width: '50%', padding: 4 }}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`RPE ${v}`}
+                    accessibilityLabel={`${target ? '목표 RPE' : 'RPE'} ${v}`}
                     accessibilityState={{ selected: on }}
-                    onPress={() => props.onPick(v)}
+                    onPress={() => pick(v)}
                     style={[st.rpeOpt, on && { borderColor: c.text }]}
                   >
-                    <Num style={[st.rpeOptNum, { color: rpeColor(v) }]}>{v}</Num>
+                    <Num style={[st.rpeOptNum, { color: target ? c.text : rpeColor(v) }]}>{v}</Num>
                     <Text style={[s.sub, { flex: 1 }, on && { color: c.text }]} numberOfLines={1}>
                       {desc}
                     </Text>
@@ -48,11 +81,11 @@ export function RpeSheet(props: {
             <View style={{ width: '50%', padding: 4 }}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="RPE 지우기"
-                onPress={() => props.onPick(null)}
+                accessibilityLabel={target ? '목표 RPE 지우기' : 'RPE 지우기'}
+                onPress={() => pick(null)}
                 style={[st.rpeOpt, { justifyContent: 'center', backgroundColor: 'transparent', borderColor: c.border }]}
               >
-                <Text style={s.sub}>{set.rpe == null ? '건너뛰기' : '지우기'}</Text>
+                <Text style={s.sub}>{value == null ? (target ? '목표 없음' : '건너뛰기') : '지우기'}</Text>
               </Pressable>
             </View>
           </View>
@@ -177,6 +210,8 @@ export function SetDetailSheet(props: {
   onChange: (patch: Partial<SetEntry>) => void;
   onDelete: () => void;
   onClose: () => void;
+  /** 프로그램을 고치는 중이다. 세트 유형만 고르고 수행 기록 항목(템포, 실패, 통증, 메모)은 없다 */
+  typeOnly?: boolean;
 }) {
   const { set, onChange } = props;
   return (
@@ -192,6 +227,7 @@ export function SetDetailSheet(props: {
             </View>
             <Text style={[s.sub, { marginTop: 6 }]}>워밍업 세트는 볼륨, 1RM 추정, PR 집계에서 제외됩니다.</Text>
           </View>
+          {!props.typeOnly && <>
           <View>
             <Label>템포 (내리기-정지-올리기-정지)</Label>
             <TextField label="템포" value={set.tempo} onChange={(v) => onChange({ tempo: v })} placeholder="예: 3-1-1-0" />
@@ -216,6 +252,7 @@ export function SetDetailSheet(props: {
               placeholder="예: 허리 말림, 그립 미끄러짐"
             />
           </View>
+          </>}
           <Button label="이 세트 삭제" kind="danger" onPress={props.onDelete} />
         </View>
       )}

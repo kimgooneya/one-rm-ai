@@ -24,6 +24,7 @@ export function plannedSet(source: SetEntry): SetEntry {
     reps,
     plannedWeight: weight,
     plannedReps: reps,
+    plannedRpe: source.plannedRpe ?? null,
     rpe: null,
     done: false,
     completedAt: null,
@@ -88,13 +89,53 @@ export function weightStepFor(settings: Settings): number {
   return isValidWeightStep(settings.weightStep) ? settings.weightStep : DEFAULT_WEIGHT_STEP[settings.unit];
 }
 
+/** 증량 폭으로 쓸 수 있는 값인지 (프로그램의 운동별 값). 0은 올리지 않는다는 뜻이다 */
+export function isValidItemStep(v: number | null | undefined): v is number {
+  return v != null && Number.isFinite(v) && (v === 0 || v >= MIN_WEIGHT_STEP);
+}
+
+/** 운동 하나에 쓸 증량 폭: 프로그램에서 그 운동에 정한 값, 없으면 설정의 기본 증량 폭 */
+export function stepFor(entry: { weightStep?: number }, settings: Settings): number {
+  return isValidItemStep(entry.weightStep) ? entry.weightStep : weightStepFor(settings);
+}
+
+/** 수행 RPE가 목표 RPE를 넘었는지. 둘 중 하나라도 없으면 넘지 않은 것으로 본다 */
+export function isOverTargetRpe(s: SetEntry): boolean {
+  return s.plannedRpe != null && s.rpe != null && s.rpe > s.plannedRpe;
+}
+
+/** 무게를 올리지 않는 까닭: 실패, 횟수 미달, 목표 RPE 초과, 목표가 있는데 RPE를 적지 않음 */
+export type HoldReason = 'failed' | 'reps' | 'rpe' | 'norpe';
+
+export const HOLD_REASON_LABEL: Record<HoldReason, string> = {
+  failed: '지난번 실패',
+  reps: '지난번 횟수 미달',
+  rpe: '지난번 목표 RPE 초과',
+  norpe: '지난번 RPE 기록 없음',
+};
+
 /**
- * 지난번 같은 순서 세트를 기준으로 한 추천 무게(점진적 과부하).
- * 지난번에 실패하지 않고 계획한 횟수를 채웠으면 증량 폭만큼 올리고, 아니면 같은 무게를 다시 한다.
- * 계획값이 없는 세트는 채운 것으로 본다.
+ * 지난번 같은 순서 세트를 기준으로 한 다음 무게(점진적 과부하).
+ * 지난번에 실패하지 않고, 계획한 횟수를 채우고, 수행 RPE가 목표 RPE 이하였으면 증량 폭만큼 올리고,
+ * 하나라도 어기면 같은 무게를 다시 한다. 계획 횟수나 목표 RPE가 없는 세트는 그 조건을 보지 않는다.
+ * 목표 RPE는 있는데 수행 RPE를 적지 않았으면 판단할 수 없으므로 올리지 않는다.
  */
-export function overloadSuggestion(prev: SetEntry | undefined, step: number): { weight: number; raised: boolean } | null {
+export function overloadSuggestion(
+  prev: SetEntry | undefined,
+  step: number,
+): { weight: number; raised: boolean; reason?: HoldReason } | null {
   if (!prev || !prev.done || prev.type === 'warmup' || prev.weight == null || prev.weight <= 0) return null;
-  const hit = !prev.failed && (prev.plannedReps == null || (prev.reps ?? 0) >= prev.plannedReps);
-  return { weight: hit ? prev.weight + step : prev.weight, raised: hit };
+  const reason: HoldReason | null = prev.failed
+    ? 'failed'
+    : prev.plannedReps != null && (prev.reps ?? 0) < prev.plannedReps
+      ? 'reps'
+      : prev.plannedRpe == null
+        ? null
+        : prev.rpe == null
+          ? 'norpe'
+          : prev.rpe > prev.plannedRpe
+            ? 'rpe'
+            : null;
+  if (reason) return { weight: prev.weight, raised: false, reason };
+  return { weight: prev.weight + step, raised: step > 0 };
 }

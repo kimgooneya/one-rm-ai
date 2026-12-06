@@ -12,7 +12,7 @@ import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../li
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { modeOf } from '../lib/mode';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { entryProgress, overloadSuggestion, weightStepFor } from '../lib/plan';
+import { HOLD_REASON_LABEL, entryProgress, overloadSuggestion, stepFor } from '../lib/plan';
 import { restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
 import { newEntry, newSet, useStore } from '../store';
@@ -221,7 +221,6 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const timedTarget = modeFor(amountTarget).timed ? amountTarget : null;
 
   const u = settings.unit;
-  const step = weightStepFor(settings);
   const allSets = active.exercises.flatMap((x) => x.sets);
   const doneCount = allSets.filter((v) => v.done).length;
   const setNo = (t: { entry: ExerciseEntry; set: SetEntry }) => t.entry.sets.indexOf(t.set) + 1;
@@ -281,6 +280,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
           // 맨몸 운동의 무게는 더한 무게뿐이라 1RM을 추정하지 않는다
           const best = mode.bodyweight ? null : (ref?.best ?? null);
           const tags = entryTags(entry);
+          const step = stepFor(entry, settings);
           const progress = entryProgress(entry);
           const history = [
             `${progress.done}/${progress.total}세트`,
@@ -317,9 +317,12 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                 const est = setE1rm(set);
                 // 지금 할 본운동 세트에만 추천 무게를 띄운다. 이미 그 무게면 띄우지 않는다.
                 const suggestions: { label: string; weight: number }[] = [];
+                // 올리지 않는 까닭이 있으면 세트 아래에 적는다
+                let hold: string | undefined;
                 if (set.id === nextSetId && set.type !== 'warmup') {
                   const byLast = overloadSuggestion(prev?.entry.sets[i], step);
                   if (byLast) suggestions.push({ label: byLast.raised ? `지난번 +${fmtNum(step, 2)}` : '지난번 그대로', weight: byLast.weight });
+                  if (byLast?.reason) hold = `${HOLD_REASON_LABEL[byLast.reason]} → 같은 무게`;
                 }
                 return (
                   <SetRow
@@ -332,6 +335,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                     isPr={est != null && best != null && est > best && est === liveBest}
                     prevSet={prev?.entry.sets[i]}
                     suggestions={suggestions.filter((g) => g.weight !== set.weight)}
+                    hold={hold}
                     onChange={(patch) => patchSet(entry.id, set.id, patch)}
                     onToggleDone={() => toggleDone(entry.id, set)}
                     onOpenWeight={() => setWeightFor({ entryId: entry.id, setId: set.id })}
@@ -379,6 +383,10 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         timed={modeFor(rpeTarget).timed}
         onPick={(rpe) => {
           if (rpeTarget) patchSet(rpeTarget.entry.id, rpeTarget.set.id, { rpe });
+          setRpeFor(null);
+        }}
+        onPickTarget={(plannedRpe) => {
+          if (rpeTarget) patchSet(rpeTarget.entry.id, rpeTarget.set.id, { plannedRpe });
           setRpeFor(null);
         }}
         onClose={() => setRpeFor(null)}

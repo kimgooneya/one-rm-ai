@@ -5,6 +5,9 @@ import {
   isOffPlan,
   isSameWeekdayLastWeek,
   overloadSuggestion,
+  isOverTargetRpe,
+  isValidItemStep,
+  stepFor,
   weightStepFor,
   isValidWeightStep,
   planFromSession,
@@ -124,9 +127,42 @@ test('증량 폭: 정하지 않으면 단위별 기본값', () => {
 test('지난번 기준 추천 무게: 횟수를 채웠을 때만 올린다', () => {
   assert.deepEqual(overloadSuggestion(set({ failed: false }), 2.5), { weight: 102.5, raised: true });
   assert.deepEqual(overloadSuggestion(set({ failed: false, plannedReps: 5 }), 5), { weight: 105, raised: true });
-  assert.deepEqual(overloadSuggestion(set({ failed: false, plannedReps: 6 }), 2.5), { weight: 100, raised: false });
-  assert.deepEqual(overloadSuggestion(set({ failed: true }), 2.5), { weight: 100, raised: false });
+  assert.deepEqual(overloadSuggestion(set({ failed: false, plannedReps: 6 }), 2.5), { weight: 100, raised: false, reason: 'reps' });
+  assert.deepEqual(overloadSuggestion(set({ failed: true }), 2.5), { weight: 100, raised: false, reason: 'failed' });
   assert.equal(overloadSuggestion(undefined, 2.5), null);
   assert.equal(overloadSuggestion(set({ done: false }), 2.5), null);
   assert.equal(overloadSuggestion(set({ type: 'warmup' }), 2.5), null);
+});
+
+test('지난번 수행 RPE가 목표 RPE를 넘었으면 같은 무게로 간다', () => {
+  const ok = set({ failed: false });
+  assert.deepEqual(overloadSuggestion({ ...ok, plannedRpe: 8, rpe: 8 }, 2.5), { weight: 102.5, raised: true });
+  assert.deepEqual(overloadSuggestion({ ...ok, plannedRpe: 8, rpe: 7 }, 2.5), { weight: 102.5, raised: true });
+  assert.deepEqual(overloadSuggestion({ ...ok, plannedRpe: 8, rpe: 8.5 }, 2.5), { weight: 100, raised: false, reason: 'rpe' });
+  // 목표가 있는데 수행 RPE를 적지 않았으면 올리지 않는다
+  assert.deepEqual(overloadSuggestion({ ...ok, plannedRpe: 8, rpe: null }, 2.5), { weight: 100, raised: false, reason: 'norpe' });
+  // 목표가 없으면 RPE를 보지 않는다
+  assert.deepEqual(overloadSuggestion({ ...ok, rpe: 10 }, 2.5), { weight: 102.5, raised: true });
+  assert.equal(isOverTargetRpe({ ...ok, plannedRpe: 8, rpe: 9 }), true);
+  assert.equal(isOverTargetRpe({ ...ok, plannedRpe: 8, rpe: 8 }), false);
+  assert.equal(isOverTargetRpe({ ...ok, rpe: 9 }), false);
+});
+
+test('증량 폭이 0이면 올리지 않고 같은 무게다', () => {
+  assert.deepEqual(overloadSuggestion(set({ failed: false }), 0), { weight: 100, raised: false });
+});
+
+test('운동별 증량 폭이 없으면 설정의 기본 증량 폭을 쓴다', () => {
+  const settings = { unit: 'kg' as const, restTargetSec: 180, weightStep: 5 };
+  assert.equal(stepFor({}, settings), 5);
+  assert.equal(stepFor({ weightStep: 1 }, settings), 1);
+  assert.equal(stepFor({ weightStep: 0 }, settings), 0);
+  assert.equal(stepFor({ weightStep: 0.2 }, settings), 5);
+  assert.equal(isValidItemStep(0), true);
+  assert.equal(isValidItemStep(null), false);
+});
+
+test('계획 세트는 목표 RPE를 이어받는다', () => {
+  assert.equal(plannedSet(set({ plannedRpe: 8, rpe: 9 })).plannedRpe, 8);
+  assert.equal(plannedSet(set()).plannedRpe, null);
 });

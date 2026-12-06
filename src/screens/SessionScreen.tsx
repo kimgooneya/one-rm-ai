@@ -17,14 +17,15 @@ import {
 } from '../lib/calc';
 import { amountText, entryTags, loadText, setDetails } from '../lib/describe';
 import { sessionDurationSec } from '../lib/duration';
-import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime } from '../lib/format';
+import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime, newId } from '../lib/format';
 import { modeOf } from '../lib/mode';
+import { programFromEntries } from '../lib/program';
 import { useStore } from '../store';
 import { c, f, rpeColor, themed } from '../theme';
 import type { Muscle } from '../types';
 
-export function SessionScreen(props: { id: string; onBack: () => void; onEdit: () => void }) {
-  const { sessions, exerciseById, exerciseName, settings, deleteSession } = useStore();
+export function SessionScreen(props: { id: string; onBack: () => void; onEdit: () => void; onOpenProgram: (id: string) => void }) {
+  const { sessions, exerciseById, exerciseName, settings, deleteSession, saveProgram } = useStore();
   const session = sessions.find((x) => x.id === props.id);
   if (!session) {
     return (
@@ -211,10 +212,23 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
         );
       })}
 
+      {session.exercises.length > 0 && (
+        <Button
+          label="프로그램으로 저장"
+          kind="secondary"
+          style={{ marginTop: 36 }}
+          onPress={() => {
+            // 이 기록의 운동과 세트 구성으로 프로그램을 만들고, 이름을 고칠 수 있게 바로 연다
+            const program = programFromEntries(newId(), `${fmtDate(session.startedAt)} 운동`, session.exercises);
+            saveProgram(program);
+            props.onOpenProgram(program.id);
+          }}
+        />
+      )}
       <Button
         label="이 기록 삭제"
         kind="danger"
-        style={{ marginTop: 36 }}
+        style={{ marginTop: 10 }}
         onPress={() =>
           confirm('기록 삭제', `${fmtDate(session.startedAt)} 운동 기록을 삭제합니다. 되돌릴 수 없습니다.`, '삭제', () => {
             deleteSession(session.id);

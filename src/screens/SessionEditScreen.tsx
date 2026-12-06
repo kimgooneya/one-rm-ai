@@ -247,6 +247,10 @@ export function SessionEditScreen(props: {
           if (rpeTarget) patchSet(rpeTarget.entry.id, rpeTarget.set.id, { rpe });
           setRpeFor(null);
         }}
+        onPickTarget={(plannedRpe) => {
+          if (rpeTarget) patchSet(rpeTarget.entry.id, rpeTarget.set.id, { plannedRpe });
+          setRpeFor(null);
+        }}
         onClose={() => setRpeFor(null)}
       />
 

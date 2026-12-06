@@ -1,12 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { BackupFile, Exercise, Session, Settings } from '../types';
+import type { BackupFile, Exercise, Program, Session, Settings } from '../types';
 import { normalizeExercise } from './muscles';
+import { readPrograms } from './program';
 
 // 세션은 하나씩 별도 키로 저장한다. 안드로이드는 키 하나의 값이 약 2MB를 넘으면 읽지 못한다.
 const K_SETTINGS = 'settings';
 const K_CUSTOM = 'customExercises';
 const K_INDEX = 'sessionIndex';
 const K_ACTIVE = 'activeSession';
+const K_PROGRAMS = 'programs';
 const sessionKey = (id: string) => `session:${id}`;
 
 export const DEFAULT_SETTINGS: Settings = { unit: 'kg', restTargetSec: 180 };
@@ -26,14 +28,18 @@ export interface Loaded {
   customExercises: Exercise[];
   sessions: Session[];
   active: Session | null;
+  programs: Program[];
 }
 
 export async function loadAll(): Promise<Loaded> {
-  const [settings, customExercises, index, active] = await Promise.all([
+  const [settings, customExercises, index, active, programs, legacy] = await Promise.all([
     readJson<Settings>(K_SETTINGS, DEFAULT_SETTINGS),
     readJson<Exercise[]>(K_CUSTOM, []),
     readJson<string[]>(K_INDEX, []),
     readJson<Session | null>(K_ACTIVE, null),
+    readJson<unknown>(K_PROGRAMS, []),
+    // 프로그램을 루틴이라 부르던 때의 키
+    readJson<unknown>('routines', []),
   ]);
   const pairs = index.length ? await AsyncStorage.multiGet(index.map(sessionKey)) : [];
   const sessions: Session[] = [];
@@ -45,12 +51,14 @@ export async function loadAll(): Promise<Loaded> {
       // 손상된 항목은 건너뛴다
     }
   }
-  return { settings: { ...DEFAULT_SETTINGS, ...settings }, customExercises: customExercises.map(normalizeExercise), sessions, active };
+  return { settings: { ...DEFAULT_SETTINGS, ...settings }, customExercises: customExercises.map(normalizeExercise), sessions, active, programs: readPrograms(programs, legacy) };
 }
 
 export const saveSettings = (s: Settings) => AsyncStorage.setItem(K_SETTINGS, JSON.stringify(s));
 
 export const saveCustomExercises = (list: Exercise[]) => AsyncStorage.setItem(K_CUSTOM, JSON.stringify(list));
+
+export const savePrograms = (list: Program[]) => AsyncStorage.setItem(K_PROGRAMS, JSON.stringify(list));
 
 export async function saveActive(session: Session | null): Promise<void> {
   if (session) await AsyncStorage.setItem(K_ACTIVE, JSON.stringify(session));
@@ -76,4 +84,5 @@ export async function replaceAll(data: BackupFile, oldIds: string[]): Promise<vo
   await AsyncStorage.setItem(K_INDEX, JSON.stringify(data.sessions.map((s) => s.id)));
   await saveSettings(data.settings);
   await saveCustomExercises(data.customExercises);
+  await savePrograms(data.programs ?? []);
 }

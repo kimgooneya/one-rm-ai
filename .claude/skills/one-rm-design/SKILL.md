@@ -74,7 +74,7 @@ THEME=light node .claude/skills/one-rm-design/scripts/screenshots.js dist <출�
 HEIGHT=3400 node .claude/skills/one-rm-design/scripts/screenshots.js dist <출력 폴더>   # 통계처럼 긴 화면을 한 장에
 ```
 
-예시 기록을 넣고 홈, 운동 기록, RPE 선택, 세트 상세, 무게 휠, 운동 후, 기록, 기록 상세, 통계, 설정, 프로필, 운동 전, 첫 실행 화면을 390×844 크기로 찍는다. `playwright` 또는 `playwright-core`가 필요하다. 없으면 프로젝트 밖 임시 폴더에 `npm install playwright-core`로 설치하고 `NODE_PATH`로 그 `node_modules`를 가리킨다. 프로젝트의 의존성에는 추가하지 않는다.
+예시 기록을 넣고 홈, 운동 기록, RPE 선택, 세트 상세, 무게 휠, 운동 후, 기록, 기록 상세, 통계, 설정, 프로그램, 프로필, 운동 전, 첫 실행 화면을 390×844 크기로 찍는다. `playwright` 또는 `playwright-core`가 필요하다. 없으면 프로젝트 밖 임시 폴더에 `npm install playwright-core`로 설치하고 `NODE_PATH`로 그 `node_modules`를 가리킨다. 프로젝트의 의존성에는 추가하지 않는다.
 
 요소는 한국어 `accessibilityLabel`로 찾는다. 라벨을 바꾸면 스크립트도 함께 고친다.
 

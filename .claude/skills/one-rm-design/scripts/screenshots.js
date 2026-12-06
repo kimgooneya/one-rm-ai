@@ -80,6 +80,14 @@ function seed(withActive) {
   const kv = { settings: JSON.stringify({ unit: "kg", restTargetSec: 180, theme: process.env.THEME || "dark", onboarded: true, height: 176, bodyLog: [0, 9, 21, 35].map((d, i) => ({ date: new Date(now - d * DAY).toLocaleDateString('sv'), weight: 78.4 + i * 0.4, muscle: i === 1 ? null : 35.6 - i * 0.2 })) }), sessionIndex: JSON.stringify(sessions.map((s) => s.id)) };
   for (const s of sessions) kv['session:' + s.id] = JSON.stringify(s);
   if (withActive) kv.activeSession = JSON.stringify(active);
+  // 프로그램 둘
+  const rs = (type, weight, reps, targetRpe) => ({ type, weight, reps, targetRpe });
+  kv.programs = JSON.stringify([
+    { id: 'r-lower', name: '하체', items: [
+      { exerciseId: 'squat', variation: '로우바', sets: [rs('warmup', 60, 5, null), rs('top', 120, 3, 8.5), rs('backoff', 105, 5, 7.5), rs('backoff', 105, 5, 7.5)] } ] },
+    { id: 'r-upper', name: '상체', items: [
+      { exerciseId: 'bench-press', variation: '', sets: [rs('work', 80, 5, 8), rs('work', 80, 5, 8), rs('work', 80, 5, 8)], weightStep: 1 } ] },
+  ]);
   return kv;
 }
 async function launch() {
@@ -155,6 +163,9 @@ async function launch() {
   });
   await step('무게 휠', async () => {
     await tap(page, '5번 세트 무게');
+    // 자리마다 따로 굴린다. 십의 자리만 바꿔 본다
+    await tap(page, '무게 십의 자리 2');
+    await page.waitForTimeout(600);
     await shot(page, '06b-weight-wheel');
     await tap(page, '확인');
   });
@@ -233,14 +244,45 @@ async function launch() {
   await step('설정', async () => {
     await tap(page, '설정 탭');
     await shot(page, '14-settings');
-    await tap(page, '증량 폭');
+    await tap(page, '기본 증량 폭');
     await shot(page, '14a-settings-step');
     await tap(page, '닫기');
     await tap(page, '기본 휴식 시간');
     await shot(page, '14a-settings-rest');
     await tap(page, '닫기');
   });
+  await step('프로그램', async () => {
+    await tap(page, '프로그램 탭');
+    await shot(page, '14c-programs', true);
+    await tap(page, '하체 프로그램 수정');
+    await shot(page, '14d-program-edit', true);
+    await tap(page, '2번 세트 목표 RPE');
+    await shot(page, '14e-program-target-rpe');
+    await closeSheet(page);
+    await tap(page, '스쿼트 옵션');
+    await shot(page, '14f-program-options');
+    // 증량 폭을 굴려 5로 바꾸고 마지막 세트를 지운 모습
+    await tap(page, '이 운동의 증량 폭 5');
+    await page.waitForTimeout(800);
+    await closeSheet(page);
+    // 세트 줄을 왼쪽으로 밀어 삭제 버튼을 드러내고, 눌러서 지운다
+    await page.waitForTimeout(500);
+    const box = await page.getByLabel('4번 세트 무게', { exact: true }).first().boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 - 80, box.y + box.height / 2, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    await shot(page, '14g-program-swipe');
+    await tap(page, '4번 세트 삭제');
+    await page.waitForTimeout(300);
+    await shot(page, '14h-program-edited');
+    // 고친 내용을 버릴지 묻는 창(웹에서는 window.confirm)을 받아들인다
+    page.once('dialog', (d) => d.accept());
+    await tap(page, '닫기');
+  });
   await step('프로필', async () => {
+    await tap(page, '설정 탭');
     await tap(page, '프로필');
     await shot(page, '14b-profile', true);
     await tap(page, '뒤로');

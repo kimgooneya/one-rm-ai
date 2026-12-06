@@ -15,6 +15,7 @@ import type {
   Muscle,
   PostCheck,
   PreCheck,
+  Program,
   Session,
   SetEntry,
   Settings,
@@ -38,13 +39,18 @@ interface Store {
   sessions: Session[];
   active: Session | null;
   /** exercises는 지난 운동에서 복사한 오늘의 계획. 없으면 빈 운동으로 시작한다 */
-  startSession: (pre: PreCheck, exercises: ExerciseEntry[]) => void;
+  startSession: (pre: PreCheck, exercises: ExerciseEntry[], from?: { programIds: string[] }) => void;
   updateActive: (fn: (s: Session) => Session) => void;
-  finishSession: (post: PostCheck) => string | null;
+  /** programUpdates는 오늘 바뀐 구성을 반영하기로 한 프로그램 */
+  finishSession: (post: PostCheck, programUpdates?: Program[]) => string | null;
   discardActive: () => void;
   /** 저장된 기록을 고친 내용으로 바꾼다. 세트가 없는 운동은 버린다 */
   updateSession: (session: Session) => void;
   deleteSession: (id: string) => void;
+  programs: Program[];
+  /** 프로그램을 새로 넣거나 같은 id의 프로그램을 바꾼다 */
+  saveProgram: (program: Program) => void;
+  deleteProgram: (id: string) => void;
   buildBackup: () => BackupFile;
   restoreBackup: (data: BackupFile) => Promise<void>;
 }
@@ -63,6 +69,8 @@ export function newSet(prev?: SetEntry): SetEntry {
     type: prev?.type ?? 'work',
     weight: prev?.weight ?? null,
     reps: prev?.reps ?? null,
+    // 앞 세트에 목표 RPE가 있으면 더하는 세트도 같은 목표로 시작한다
+    ...(prev?.plannedRpe != null ? { plannedRpe: prev.plannedRpe } : null),
     ...(prev?.holdSec != null ? { holdSec: prev.holdSec } : {}),
     rpe: null,
     done: false,
@@ -97,8 +105,11 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [active, setActive] = useState<Session | null>(null);
   const activeRef = useRef<Session | null>(null);
   const sessionsRef = useRef<Session[]>([]);
+  const [programs, setPrograms] = useState<Program[]>([]);
+  const programsRef = useRef<Program[]>([]);
   activeRef.current = active;
   sessionsRef.current = sessions;
+  programsRef.current = programs;
 
   useEffect(() => {
     storage
@@ -112,6 +123,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         setCustom(d.customExercises);
         setSessions(sorted);
         setActive(d.active);
+        setPrograms(d.programs);
       })
       .catch((e) => console.error('기록을 불러오지 못했습니다', e))
       .finally(() => setReady(true));
@@ -191,10 +203,29 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const startSession = useCallback(
-    (pre: PreCheck, exercises: ExerciseEntry[]) => {
-      writeActive({ id: newId(), startedAt: Date.now(), endedAt: null, pre, post: null, exercises });
+    (pre: PreCheck, exercises: ExerciseEntry[], from?: { programIds: string[] }) => {
+      writeActive({ id: newId(), startedAt: Date.now(), endedAt: null, pre, post: null, ...from, exercises });
     },
     [writeActive],
+  );
+
+  const writePrograms = useCallback((next: Program[]) => {
+    programsRef.current = next;
+    setPrograms(next);
+    persist(storage.savePrograms(next));
+  }, []);
+
+  const saveProgram = useCallback(
+    (program: Program) => {
+      const cur = programsRef.current;
+      writePrograms(cur.some((r) => r.id === program.id) ? cur.map((r) => (r.id === program.id ? program : r)) : [...cur, program]);
+    },
+    [writePrograms],
+  );
+
+  const deleteProgram = useCallback(
+    (id: string) => writePrograms(programsRef.current.filter((r) => r.id !== id)),
+    [writePrograms],
   );
 
   const updateActive = useCallback(
@@ -205,9 +236,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   );
 
   const finishSession = useCallback(
-    (post: PostCheck) => {
+    (post: PostCheck, programUpdates?: Program[]) => {
       const cur = activeRef.current;
       if (!cur) return null;
+      if (programUpdates?.length) {
+        writePrograms(programsRef.current.map((r) => programUpdates.find((u) => u.id === r.id) ?? r));
+      }
       // 완료 표시하지 않은 세트와 빈 운동은 저장하지 않는다
       const exercises = cur.exercises
         .map((x) => ({ ...x, sets: x.sets.filter((s) => s.done) }))
@@ -225,7 +259,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setActive(null);
       return done.id;
     },
-    [],
+    [writePrograms],
   );
 
   const discardActive = useCallback(() => writeActive(null), [writeActive]);
@@ -254,8 +288,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       settings,
       customExercises: custom,
       sessions: sessionsRef.current,
+      programs,
     }),
-    [settings, custom],
+    [settings, custom, programs],
   );
 
   const restoreBackup = useCallback(async (data: BackupFile) => {
@@ -265,6 +300,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSettingsState(restored.settings);
     setCustom(data.customExercises);
     setSessions(sorted);
+    setPrograms(data.programs ?? []);
   }, []);
 
   const value: Store = {
@@ -286,6 +322,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     discardActive,
     updateSession,
     deleteSession,
+    programs,
+    saveProgram,
+    deleteProgram,
     buildBackup,
     restoreBackup,
   };

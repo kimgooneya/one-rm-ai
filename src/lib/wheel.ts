@@ -20,6 +20,19 @@ export function joinWeight(whole: number, frac: number): number {
   return whole + WEIGHT_FRACTIONS[frac];
 }
 
+/** 무게 휠의 정수 부분을 자리마다 따로 굴리도록 백, 십, 일의 자리 숫자로 나눈다 */
+export function splitDigits(whole: number): [number, number, number] {
+  const n = Math.min(WEIGHT_WHOLE_MAX, Math.max(0, Math.round(whole)));
+  return [Math.floor(n / 100), Math.floor(n / 10) % 10, n % 10];
+}
+
+/** 자리 하나(0: 백, 1: 십, 2: 일)의 숫자를 바꾼 정수 */
+export function withDigit(whole: number, place: number, digit: number): number {
+  const d = splitDigits(whole);
+  d[place] = digit;
+  return d[0] * 100 + d[1] * 10 + d[2];
+}
+
 /** 시간 휠의 초 칸 간격 */
 export const SECOND_STEP = 5;
 
