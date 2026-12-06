@@ -55,6 +55,8 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 추정 1RM과 1RM 대비 무게는 같은 RPE 표(`RPE_PCT`, 횟수와 RPE에 따른 1RM 대비 %)를 쓴다. `e1rm`은 무게를 표의 비율로 나누고 `weightFor`는 곱하므로 서로 되돌려진다. 통계 탭의 "1RM 대비 무게"가 `weightFor`를 쓴다.
 
+운동별 합계(세트 수, 볼륨, 평균 휴식)는 `entrySummary`가 운동 하나를, `periodSummary`가 기간(`periodRange`의 주·달·해)을 계산한다. 기록 상세는 운동 이름 아래에, 통계 탭은 "기간별 합계"에 보여 준다. 평균 휴식은 본운동 세트 앞에서 잰 `restSec`의 평균이고, 그 운동의 첫 세트 앞 휴식은 앞 운동에서 넘어온 시간이라 뺀다.
+
 집계 규칙은 `isWorkSet`과 `isEffectiveSet`에 모여 있다. 워밍업 세트와 완료 표시하지 않은 세트는 모든 집계에서 빠지고, 12회를 넘는 세트는 1RM 추정과 PR에서 빠진다. 규칙을 바꾸면 `tests/calc.test.ts`를 함께 고친다.
 
 `src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. 운동 중 다음에 할 세트 아래에 뜨는 추천 무게도 여기서 계산한다. `overloadSuggestion`이 지난번 같은 순서 세트에 증량 폭(`Settings.weightStep`, 없으면 `weightStepFor`의 기본값)을 더해 구한다. 증량 폭은 휠(`Wheel.tsx`의 `StepWheels`)을 굴려 고르고 `MIN_WEIGHT_STEP`(0.5) 이상만 저장한다. 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다. 예전 기록에는 지금은 쓰지 않는 `plan`(세션 목표 RPE, 블록·주차·운동일 이름)이 남아 있을 수 있는데 읽지 않는다.
@@ -80,6 +82,16 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 운동한 부위는 인체 그림으로 보여 준다. 도형은 `src/data/bodyFigure.ts`에 좌표로 적혀 있고(몸의 왼쪽 절반만 적고 뒤집어 쓴다), `src/components/BodyFigure.tsx`가 `react-native-svg`로 그린다. 부위마다 세트 수를 `calc.ts`의 `muscleLevel`로 농도 단계로 바꿔 칠한다. 운동한 부위는 열 색(`c.heat`)이고 단계가 높을수록 짙으며, 하지 않은 부위는 철 색이다. 통계 탭은 한 주의 유효 세트 수(`WEEK_LEVEL_STEPS`), 기록 상세는 그 기록의 본운동 세트 수(`SESSION_LEVEL_STEPS`)를 쓴다. `MuscleGroup`에 부위를 추가하면 그림의 조각과 `FIGURE_MUSCLES`에도 넣는다(`tests/bodyFigure.test.ts`가 빠진 부위를 잡는다).
 
 운동 하나는 부위를 여러 개 가진다(`Exercise.muscles`). 집계는 부위마다 세트를 하나씩 센다(`muscleStats`). 사용자가 운동 선택 창(`ExercisePicker.tsx`)에서 고친 부위는 `Settings.musclesByExercise`에 저장되고 `store.tsx`가 운동 목록에 입힌다(`src/lib/muscles.ts`의 `applyMuscleEdits`, 테스트는 `tests/muscles.test.ts`). 기록에는 운동 id만 있으므로 부위를 고치면 지난 기록의 집계도 바뀐다. 직접 추가한 운동은 같은 창에서 이름을 바꾸거나 지울 수 있다. 지운 운동은 저장에서 빼지 않고 `Exercise.deleted`만 붙여 운동 선택 목록에서 감추므로 지난 기록에는 이름과 부위가 남는다. 예전에 추가한 운동에는 `muscle` 하나만 저장돼 있어 불러올 때와 백업을 가져올 때 `normalizeExercise`로 맞춘다.
+
+### 맨몸 운동과 시간 기준 운동
+
+운동마다 기록 방식 두 가지를 켤 수 있다(`Exercise.bodyweight`, `Exercise.timed`). 운동 선택 창의 운동 설정에서 고르고, 고친 값은 부위와 같은 방식으로 `Settings.modeByExercise`에 저장돼 `store.tsx`가 운동 목록에 입힌다(`src/lib/mode.ts`, 테스트는 `tests/mode.test.ts`). 화면은 `modeOf(exerciseById(id))`로 방식을 얻어 `SetRow`와 `describe.ts`의 `setSummary`, `setDetails`, `loadText`, `amountText`에 넘긴다.
+
+- 맨몸 운동은 `SetEntry.weight`가 몸에 더한 무게다. 없거나 0이면 맨몸, 음수면 덜어 준 보조 무게다. 더한 무게만으로는 1RM을 추정할 수 없어서 화면에서 e1RM과 신기록 표시를 감춘다(`calc.ts`는 방식을 모르므로 감추는 일은 화면이 한다). 볼륨은 0보다 큰 무게만 센다.
+- 시간 기준 운동은 횟수 대신 버틴 시간을 `SetEntry.holdSec`(초)에 적는다. `isWorkSet`은 횟수나 버틴 시간 중 하나가 있으면 본운동 세트로 센다. 횟수가 없으므로 볼륨과 e1RM은 없다. 계획값은 `plannedHoldSec`이다.
+- 통계 탭의 운동별 기록은 이 두 방식의 운동에서 추정 1RM 대신 최다 횟수나 최장 시간(`bestPerSession`)을 보여 준다.
+
+기록에는 운동 id만 있으므로 방식을 고치면 지난 기록도 새 방식으로 보인다. 방식을 바꾸기 전에 적은 횟수나 시간은 지우지 않고 `amountText`가 그대로 보여 준다.
 
 ### 웹 호환
 

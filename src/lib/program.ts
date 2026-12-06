@@ -13,6 +13,7 @@ const NO_EQUIPMENT = { belt: false, sleeves: false, straps: false, wraps: false 
 
 function entrySet(rs: ProgramSet, weight: number | null): SetEntry {
   return {
+    ...(rs.holdSec != null ? { holdSec: rs.holdSec, plannedHoldSec: rs.holdSec } : {}),
     id: newId(),
     type: rs.type,
     weight,
@@ -81,7 +82,14 @@ export function planFromPrograms(programs: Program[], sessions: Session[], setti
 
 /** 기록이나 편집 중인 세트를 프로그램의 세트로 바꾼다. 횟수는 수행값이 아니라 계획값을 따른다 */
 function programSet(s: SetEntry): ProgramSet {
-  return { type: s.type, reps: s.plannedReps ?? s.reps, weight: s.weight, targetRpe: s.plannedRpe ?? null };
+  const holdSec = s.plannedHoldSec ?? s.holdSec;
+  return {
+    type: s.type,
+    reps: s.plannedReps ?? s.reps,
+    weight: s.weight,
+    targetRpe: s.plannedRpe ?? null,
+    ...(holdSec != null ? { holdSec } : {}),
+  };
 }
 
 function programItem(entry: ExerciseEntry): ProgramItem {
@@ -112,14 +120,18 @@ export function programDraft(program: Program): ExerciseEntry[] {
 }
 
 const sameShape = (a: ProgramSet[], b: ProgramSet[]) =>
-  a.length === b.length && a.every((s, i) => s.type === b[i].type && s.reps === b[i].reps && s.targetRpe === b[i].targetRpe);
+  a.length === b.length &&
+  a.every(
+    (s, i) =>
+      s.type === b[i].type && s.reps === b[i].reps && s.targetRpe === b[i].targetRpe && (s.holdSec ?? null) === (b[i].holdSec ?? null),
+  );
 
 /**
  * 프로그램으로 시작한 운동이 그 프로그램과 달라진 점. 달라지지 않았으면 null.
  * session은 완료하지 않은 세트를 버리기 전의 진행 중인 운동이다.
  * - 운동 중에 지운 운동만 "빠짐"으로 본다. 완료하지 않고 남긴 운동은 그날 건너뛴 것이라 그대로 둔다.
  * - 운동 중에 직접 더한 운동은 바로 위 운동의 프로그램(없으면 첫 프로그램)에 속한 것으로 본다.
- * - 세트 수, 세트 유형, 목표 횟수, 목표 RPE가 달라졌는지만 본다. 무게 차이는 보지 않는다.
+ * - 세트 수, 세트 유형, 목표 횟수(시간 기준 운동은 목표 시간), 목표 RPE가 달라졌는지만 본다. 무게 차이는 보지 않는다.
  */
 export function programChanges(
   program: Program,

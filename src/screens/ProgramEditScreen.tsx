@@ -3,11 +3,12 @@ import { ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { SetRow } from '../components/SetRow';
 import { SwipeRow } from '../components/SwipeRow';
-import { RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
+import { HoldSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
 import { StepWheels } from '../components/Wheel';
 import { Button, IconButton, Label, Sheet, TextField, Title, confirm, s } from '../components/ui';
 import { setSummary } from '../lib/describe';
 import { fmtNum, newId } from '../lib/format';
+import { modeOf } from '../lib/mode';
 import { isValidItemStep, weightStepFor } from '../lib/plan';
 import { programDraft, programFromEntries, setInsertIndex } from '../lib/program';
 import { newSet, useStore } from '../store';
@@ -44,7 +45,7 @@ export function ProgramEditScreen(props: {
   /** 안드로이드 뒤로 가기 버튼이 부를 나가기 동작을 여기에 넣어 둔다 */
   backRef: React.MutableRefObject<(() => void) | null>;
 }) {
-  const { programs, saveProgram, deleteProgram, exerciseName, settings, sessions } = useStore();
+  const { programs, saveProgram, deleteProgram, exerciseName, exerciseById, settings, sessions } = useStore();
   const original = programs.find((r) => r.id === props.id) ?? null;
   const [name, setName] = useState(original?.name ?? '');
   const [entries, setEntries] = useState<ExerciseEntry[]>(() => (original ? programDraft(original) : []));
@@ -109,7 +110,11 @@ export function ProgramEditScreen(props: {
   const rpeTarget = find(rpeFor);
   const detailTarget = find(detailFor);
   const weightTarget = find(weightFor);
-  const repsTarget = find(repsFor);
+  const modeFor = (t: { entry: ExerciseEntry } | null) => modeOf(t ? exerciseById(t.entry.exerciseId) : undefined);
+  // 횟수 칸을 누른 세트. 시간 기준 운동이면 횟수 창 대신 시간 창을 연다
+  const amountTarget = find(repsFor);
+  const repsTarget = modeFor(amountTarget).timed ? null : amountTarget;
+  const timedTarget = modeFor(amountTarget).timed ? amountTarget : null;
   const optionsEntry = entries.find((x) => x.id === optionsFor) ?? null;
   const setNo = (t: { entry: ExerciseEntry; set: SetEntry }) => t.entry.sets.indexOf(t.set) + 1;
   const u = settings.unit;
@@ -149,6 +154,7 @@ export function ProgramEditScreen(props: {
 
         {entries.map((entry) => {
           const exName = exerciseName(entry.exerciseId);
+          const mode = modeOf(exerciseById(entry.exerciseId));
           const step = isValidItemStep(entry.weightStep) ? entry.weightStep : null;
           const tags = [entry.variation, step == null ? null : step === 0 ? '증량 없음' : `증량 폭 ${fmtNum(step, 2)}${u}`].filter(Boolean);
           return (
@@ -163,8 +169,8 @@ export function ProgramEditScreen(props: {
               <View style={s.headRule} />
               <View style={[s.row, { marginTop: 6, marginBottom: 4, gap: 6 }]}>
                 <Text style={[st.colHead, { width: 36 }]}>세트</Text>
-                <Text style={[st.colHead, { flex: 1.25 }]}>{u}</Text>
-                <Text style={[st.colHead, { flex: 1 }]}>목표 횟수</Text>
+                <Text style={[st.colHead, { flex: 1.25 }]}>{mode.bodyweight ? `추가 ${u}` : u}</Text>
+                <Text style={[st.colHead, { flex: 1 }]}>{mode.timed ? '목표 시간' : '목표 횟수'}</Text>
                 <Text style={[st.colHead, { width: 58 }]}>목표 RPE</Text>
               </View>
               {entry.sets.map((set, i) => (
@@ -179,6 +185,7 @@ export function ProgramEditScreen(props: {
                     set={set}
                     index={i}
                     unit={u}
+                    mode={mode}
                     isNext={false}
                     isPr={false}
                     prevSet={undefined}
@@ -230,7 +237,7 @@ export function ProgramEditScreen(props: {
       <RpeSheet
         set={rpeTarget?.set ?? null}
         title={rpeTarget ? `목표 RPE · ${exerciseName(rpeTarget.entry.exerciseId)} ${setNo(rpeTarget)}세트` : '목표 RPE'}
-        summary={rpeTarget ? setSummary(rpeTarget.set, u) : ''}
+        summary={rpeTarget ? setSummary(rpeTarget.set, u, modeFor(rpeTarget)) : ''}
         targetOnly
         onPick={() => {}}
         onPickTarget={(plannedRpe) => {
@@ -244,11 +251,22 @@ export function ProgramEditScreen(props: {
         title={weightTarget ? `무게 · ${exerciseName(weightTarget.entry.exerciseId)} ${setNo(weightTarget)}세트` : '무게'}
         unit={u}
         start={0}
+        bodyweight={modeFor(weightTarget).bodyweight}
         onPick={(weight) => {
           if (weightTarget) patchSet(weightTarget.entry.id, weightTarget.set.id, { weight });
           setWeightFor(null);
         }}
         onClose={() => setWeightFor(null)}
+      />
+      <HoldSheet
+        set={timedTarget?.set ?? null}
+        title={timedTarget ? `목표 시간 · ${exerciseName(timedTarget.entry.exerciseId)} ${setNo(timedTarget)}세트` : '목표 시간'}
+        start={0}
+        onPick={(holdSec) => {
+          if (timedTarget) patchSet(timedTarget.entry.id, timedTarget.set.id, { holdSec, plannedHoldSec: holdSec });
+          setRepsFor(null);
+        }}
+        onClose={() => setRepsFor(null)}
       />
       <RepsSheet
         set={repsTarget?.set ?? null}

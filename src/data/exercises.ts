@@ -60,6 +60,8 @@ export const RPE_VALUES = RPE_OPTIONS.map(([v]) => v);
 
 /** 부위는 MUSCLE_LABEL에 적힌 순서로 쓴다. 세트를 부위마다 하나씩 세므로 크게 쓰이는 부위만 넣는다 */
 const e = (id: string, name: string, ...muscles: MuscleGroup[]): Exercise => ({ id, name, muscles });
+/** 맨몸 운동 */
+const bw = (x: Exercise): Exercise => ({ ...x, bodyweight: true });
 
 export const BUILTIN_EXERCISES: Exercise[] = [
   e('squat', '스쿼트', 'quads', 'glutes'),
@@ -76,13 +78,13 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   e('bench-press', '벤치 프레스', 'chest', 'triceps'),
   e('incline-bench-press', '인클라인 벤치 프레스', 'chest', 'shoulders', 'triceps'),
   e('dumbbell-bench-press', '덤벨 벤치 프레스', 'chest', 'triceps'),
-  e('dips', '딥스', 'chest', 'triceps'),
+  bw(e('dips', '딥스', 'chest', 'triceps')),
   e('chest-fly', '체스트 플라이', 'chest'),
   e('overhead-press', '오버헤드 프레스', 'shoulders', 'triceps'),
   e('dumbbell-shoulder-press', '덤벨 숄더 프레스', 'shoulders', 'triceps'),
   e('lateral-raise', '사이드 레터럴 레이즈', 'shoulders'),
   e('face-pull', '페이스 풀', 'back', 'shoulders'),
-  e('pull-up', '풀업', 'back', 'biceps'),
+  bw(e('pull-up', '풀업', 'back', 'biceps')),
   e('lat-pulldown', '랫 풀다운', 'back', 'biceps'),
   e('barbell-row', '바벨 로우', 'back', 'biceps'),
   e('dumbbell-row', '덤벨 로우', 'back', 'biceps'),
@@ -94,7 +96,7 @@ export const BUILTIN_EXERCISES: Exercise[] = [
   e('skull-crusher', '스컬 크러셔', 'triceps'),
   e('close-grip-bench-press', '클로즈 그립 벤치 프레스', 'chest', 'triceps'),
   e('calf-raise', '카프 레이즈', 'calves'),
-  e('plank', '플랭크', 'core'),
-  e('hanging-leg-raise', '행잉 레그 레이즈', 'core'),
-  e('ab-wheel', '앱 휠', 'core'),
+  { ...bw(e('plank', '플랭크', 'core')), timed: true },
+  bw(e('hanging-leg-raise', '행잉 레그 레이즈', 'core')),
+  bw(e('ab-wheel', '앱 휠', 'core')),
 ];

@@ -4,12 +4,13 @@ import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { SetRow } from '../components/SetRow';
 import { DurationWheels } from '../components/Wheel';
-import { EntryOptionsSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
+import { EntryOptionsSheet, HoldSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
 import { Button, IconButton, Num, Sheet, confirm, haptic, s, useNow } from '../components/ui';
 import { exerciseHistory, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
 import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../lib/duration';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
+import { modeOf } from '../lib/mode';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
 import { HOLD_REASON_LABEL, entryProgress, overloadSuggestion, stepFor } from '../lib/plan';
 import { restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
@@ -115,8 +116,8 @@ function RestTimer(props: { session: Session; next: string | null; blocked: bool
   );
 }
 
-/** 무게나 횟수가 비어 있는 세트의 휠이 시작할 값: 바로 앞 세트, 없으면 지난 기록의 같은 순서 세트 */
-function wheelStart(key: 'weight' | 'reps', entry: ExerciseEntry, set: SetEntry, prev: ExerciseEntry | undefined): number {
+/** 무게나 횟수(버틴 시간)가 비어 있는 세트의 휠이 시작할 값: 바로 앞 세트, 없으면 지난 기록의 같은 순서 세트 */
+function wheelStart(key: 'weight' | 'reps' | 'holdSec', entry: ExerciseEntry, set: SetEntry, prev: ExerciseEntry | undefined): number {
   const i = entry.sets.indexOf(set);
   for (let k = i - 1; k >= 0; k--) {
     const v = entry.sets[k][key];
@@ -134,7 +135,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       deactivateKeepAwake('workout').catch(() => {});
     };
   }, []);
-  const { active, updateActive, discardActive, exerciseName, sessions, settings, setSettings } = useStore();
+  const { active, updateActive, discardActive, exerciseName, exerciseById, sessions, settings, setSettings } = useStore();
   const [picker, setPicker] = useState(false);
   const [rpeFor, setRpeFor] = useState<SetRef | null>(null);
   const [detailFor, setDetailFor] = useState<SetRef | null>(null);
@@ -211,8 +212,13 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const rpeTarget = find(rpeFor);
   const detailTarget = find(detailFor);
   const weightTarget = find(weightFor);
-  const repsTarget = find(repsFor);
+  const amountTarget = find(repsFor);
   const optionsEntry = active.exercises.find((x) => x.id === optionsFor) ?? null;
+  const modeFor = (t: { entry: ExerciseEntry } | null) => modeOf(t ? exerciseById(t.entry.exerciseId) : undefined);
+  const prevEntryOf = (t: { entry: ExerciseEntry }) => refs.get(t.entry.exerciseId)?.prev?.entry;
+  // 횟수 칸을 누른 세트. 시간 기준 운동이면 횟수 창 대신 시간 창을 연다
+  const repsTarget = modeFor(amountTarget).timed ? null : amountTarget;
+  const timedTarget = modeFor(amountTarget).timed ? amountTarget : null;
 
   const u = settings.unit;
   const allSets = active.exercises.flatMap((x) => x.sets);
@@ -225,7 +231,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   for (const x of active.exercises) {
     const i = x.sets.findIndex((v) => !v.done);
     if (i < 0) continue;
-    next = `다음  ${exerciseName(x.exerciseId)} ${i + 1}세트 · ${setSummary(x.sets[i], u)}`;
+    next = `다음  ${exerciseName(x.exerciseId)} ${i + 1}세트 · ${setSummary(x.sets[i], u, modeOf(exerciseById(x.exerciseId)))}`;
     nextSetId = x.sets[i].id;
     break;
   }
@@ -257,7 +263,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       <RestTimer
         session={active}
         next={next}
-        blocked={picker || !!rpeTarget || !!detailTarget || !!weightTarget || !!optionsEntry}
+        blocked={picker || !!rpeTarget || !!detailTarget || !!weightTarget || !!amountTarget || !!optionsEntry}
         onStop={stopRest}
       />
 
@@ -269,8 +275,10 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         {active.exercises.map((entry) => {
           const name = exerciseName(entry.exerciseId);
           const ref = refs.get(entry.exerciseId);
+          const mode = modeOf(exerciseById(entry.exerciseId));
           const prev = ref?.prev ?? null;
-          const best = ref?.best ?? null;
+          // 맨몸 운동의 무게는 더한 무게뿐이라 1RM을 추정하지 않는다
+          const best = mode.bodyweight ? null : (ref?.best ?? null);
           const tags = entryTags(entry);
           const step = stepFor(entry, settings);
           const progress = entryProgress(entry);
@@ -299,8 +307,8 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
               <View style={s.headRule} />
               <View style={[s.row, { marginTop: 6, marginBottom: 4, gap: 6 }]}>
                 <Text style={[st.colHead, { width: 36 }]}>세트</Text>
-                <Text style={[st.colHead, { flex: 1.25 }]}>{u}</Text>
-                <Text style={[st.colHead, { flex: 1 }]}>횟수</Text>
+                <Text style={[st.colHead, { flex: 1.25 }]}>{mode.bodyweight ? `추가 ${u}` : u}</Text>
+                <Text style={[st.colHead, { flex: 1 }]}>{mode.timed ? '시간' : '횟수'}</Text>
                 <Text style={[st.colHead, { width: 58 }]}>RPE</Text>
                 <Text style={[st.colHead, { width: 58 }]}>완료</Text>
               </View>
@@ -322,6 +330,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                     set={set}
                     index={i}
                     unit={u}
+                    mode={mode}
                     isNext={set.id === nextSetId}
                     isPr={est != null && best != null && est > best && est === liveBest}
                     prevSet={prev?.entry.sets[i]}
@@ -370,7 +379,8 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       <RpeSheet
         set={rpeTarget?.set ?? null}
         title={rpeTarget ? `RPE · ${exerciseName(rpeTarget.entry.exerciseId)} ${setNo(rpeTarget)}세트` : 'RPE'}
-        summary={rpeTarget ? setSummary(rpeTarget.set, u) : ''}
+        summary={rpeTarget ? setSummary(rpeTarget.set, u, modeFor(rpeTarget)) : ''}
+        timed={modeFor(rpeTarget).timed}
         onPick={(rpe) => {
           if (rpeTarget) patchSet(rpeTarget.entry.id, rpeTarget.set.id, { rpe });
           setRpeFor(null);
@@ -386,7 +396,8 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         set={weightTarget?.set ?? null}
         title={weightTarget ? `무게 · ${exerciseName(weightTarget.entry.exerciseId)} ${setNo(weightTarget)}세트` : '무게'}
         unit={u}
-        start={weightTarget ? wheelStart('weight', weightTarget.entry, weightTarget.set, refs.get(weightTarget.entry.exerciseId)?.prev?.entry) : 0}
+        start={weightTarget ? wheelStart('weight', weightTarget.entry, weightTarget.set, prevEntryOf(weightTarget)) : 0}
+        bodyweight={modeFor(weightTarget).bodyweight}
         onPick={(weight) => {
           if (weightTarget) patchSet(weightTarget.entry.id, weightTarget.set.id, { weight });
           setWeightFor(null);
@@ -394,10 +405,21 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         onClose={() => setWeightFor(null)}
       />
 
+      <HoldSheet
+        set={timedTarget?.set ?? null}
+        title={timedTarget ? `시간 · ${exerciseName(timedTarget.entry.exerciseId)} ${setNo(timedTarget)}세트` : '시간'}
+        start={timedTarget ? wheelStart('holdSec', timedTarget.entry, timedTarget.set, prevEntryOf(timedTarget)) : 0}
+        onPick={(holdSec) => {
+          if (timedTarget) patchSet(timedTarget.entry.id, timedTarget.set.id, { holdSec });
+          setRepsFor(null);
+        }}
+        onClose={() => setRepsFor(null)}
+      />
+
       <RepsSheet
         set={repsTarget?.set ?? null}
         title={repsTarget ? `횟수 · ${exerciseName(repsTarget.entry.exerciseId)} ${setNo(repsTarget)}세트` : '횟수'}
-        start={repsTarget ? wheelStart('reps', repsTarget.entry, repsTarget.set, refs.get(repsTarget.entry.exerciseId)?.prev?.entry) : 0}
+        start={repsTarget ? wheelStart('reps', repsTarget.entry, repsTarget.set, prevEntryOf(repsTarget)) : 0}
         onPick={(reps) => {
           if (repsTarget) patchSet(repsTarget.entry.id, repsTarget.set.id, { reps });
           setRepsFor(null);

@@ -11,7 +11,7 @@ import { c } from '../theme';
 const ONE_TO_TEN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export function FinishScreen(props: { onSaved: (id: string) => void; onBack: () => void }) {
-  const { active, finishSession, settings, sessions, exerciseName, programs } = useStore();
+  const { active, finishSession, settings, sessions, exerciseName, exerciseById, programs } = useStore();
   // 오늘 바뀐 구성을 반영하기로 한 프로그램
   const [accepted, setAccepted] = useState<string[]>([]);
   const [sessionRpe, setSessionRpe] = useState<number | null>(null);
@@ -21,7 +21,8 @@ export function FinishScreen(props: { onSaved: (id: string) => void; onBack: () 
 
   const unchecked = active.exercises.reduce((n, x) => n + x.sets.filter((v) => !v.done).length, 0);
   // 지난 기록이 있는 운동에서 e1RM 최고 기록을 넘긴 것만 보여 준다
-  const prs = newE1rmPRs(active, sessions).filter((p) => p.previous != null);
+  // 맨몸 운동의 무게는 더한 무게뿐이라 1RM을 추정하지 않는다
+  const prs = newE1rmPRs(active, sessions).filter((p) => p.previous != null && !exerciseById(p.exerciseId)?.bodyweight);
   // 프로그램으로 시작한 운동의 구성이 프로그램과 달라졌으면 프로그램에 반영할지 묻는다
   const changes = sessionProgramIds(active)
     .map((id) => programs.find((r) => r.id === id))

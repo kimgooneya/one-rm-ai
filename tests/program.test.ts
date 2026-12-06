@@ -185,6 +185,14 @@ test('프로그램의 운동을 모두 지워도 시작할 때 불러온 프로�
   assert.deepEqual(sessionProgramIds(session(plan)), ['upper', 'arms']);
 });
 
+test('시간 기준 운동의 목표 시간은 프로그램과 오늘 계획을 오가도 남는다', () => {
+  const plank: Program = { id: 'core', name: '코어', items: [{ exerciseId: 'plank', variation: '', sets: [rs({ reps: null, weight: null, holdSec: 45 })] }] };
+  const [planned] = planFromProgram(plank, [], settings);
+  assert.equal(planned.sets[0].holdSec, 45);
+  assert.equal(planned.sets[0].plannedHoldSec, 45);
+  assert.deepEqual(programFromEntries('core', '코어', programDraft(plank)), plank);
+});
+
 test('루틴이라 부르던 때의 저장 값에서 프로그램을 읽는다', () => {
   const sequence = { id: 'p', name: '상하체', steps: [['upper']], next: 0 };
   assert.deepEqual(readPrograms([upper]), [upper]);

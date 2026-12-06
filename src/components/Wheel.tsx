@@ -272,6 +272,30 @@ export function RepsWheel(props: { label: string; value: number; onChange: (v: n
   );
 }
 
+/** 버틴 시간을 고르는 휠: 분(0~59), 초(1초 간격) */
+export function HoldWheels(props: { label: string; value: number; onChange: (sec: number) => void }) {
+  const total = Math.min(3599, Math.max(0, Math.round(props.value)));
+  const min = Math.floor(total / 60);
+  const sec = total % 60;
+  return (
+    <WheelGroup rows={5}>
+      <Wheel label={`${props.label} 분`} rows={5} width={64} align="right" count={60} index={min} onIndex={(i) => props.onChange(i * 60 + sec)} format={String} />
+      <Text style={st.unit}>분</Text>
+      <Wheel
+        label={`${props.label} 초`}
+        rows={5}
+        width={64}
+        align="right"
+        count={60}
+        index={sec}
+        onIndex={(i) => props.onChange(min * 60 + i)}
+        format={(i) => String(i).padStart(2, '0')}
+      />
+      <Text style={st.unit}>초</Text>
+    </WheelGroup>
+  );
+}
+
 const MINUTES = Math.floor(REST_MAX / 60);
 const clampRest = (sec: number) => Math.min(REST_MAX, Math.max(REST_MIN, sec));
 

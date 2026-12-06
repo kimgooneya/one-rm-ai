@@ -1,3 +1,4 @@
+import { sessionDurationSec } from './duration';
 import type { Exercise, ExerciseEntry, MuscleGroup, Session, SetEntry } from '../types';
 
 export const DAY_MS = 86400_000;
@@ -42,15 +43,16 @@ export function weightFor(oneRm: number | null, reps: number | null, rpe: number
 
 /** 완료된 본운동 세트(워밍업 제외)인지 */
 export function isWorkSet(s: SetEntry): boolean {
-  return s.done && s.type !== 'warmup' && s.reps != null && s.reps > 0;
+  return s.done && s.type !== 'warmup' && ((s.reps ?? 0) > 0 || (s.holdSec ?? 0) > 0);
 }
 
 export function setE1rm(s: SetEntry): number | null {
   return isWorkSet(s) ? e1rm(s.weight, s.reps, s.rpe) : null;
 }
 
+/** 무게 × 횟수. 버틴 시간으로 적은 세트와 맨몸·보조 세트(무게가 0 이하)는 0이다 */
 export function setVolume(s: SetEntry): number {
-  return isWorkSet(s) && s.weight != null ? s.weight * (s.reps ?? 0) : 0;
+  return isWorkSet(s) && s.weight != null && s.weight > 0 ? s.weight * (s.reps ?? 0) : 0;
 }
 
 export function isEffectiveSet(s: SetEntry): boolean {
@@ -124,6 +126,27 @@ export function exerciseHistory(sessions: Session[], exerciseId: string): Exerci
     });
   }
   return points.sort((a, b) => a.date - b.date);
+}
+
+/** 세션마다 그 운동의 본운동 세트에서 pick이 가장 큰 값 (오래된 순). 값이 없는 세션은 빠진다 */
+export function bestPerSession(
+  sessions: Session[],
+  exerciseId: string,
+  pick: (s: SetEntry) => number | null | undefined,
+): { date: number; value: number }[] {
+  const out: { date: number; value: number }[] = [];
+  for (const session of sessions) {
+    let value: number | null = null;
+    for (const entry of session.exercises) {
+      if (entry.exerciseId !== exerciseId) continue;
+      for (const s of entry.sets) {
+        const v = isWorkSet(s) ? pick(s) : null;
+        if (v != null && v > 0 && (value == null || v > value)) value = v;
+      }
+    }
+    if (value != null) out.push({ date: session.startedAt, value });
+  }
+  return out.sort((a, b) => a.date - b.date);
 }
 
 export function bestE1rm(sessions: Session[], exerciseId: string): number | null {
@@ -285,4 +308,102 @@ export function isE1rmDeclining(history: ExerciseHistoryPoint[]): boolean {
   if (vals.length < 3) return false;
   const [a, b, c] = vals.slice(-3);
   return a > b && b > c;
+}
+
+export interface EntrySummary {
+  /** 본운동 세트 수 */
+  sets: number;
+  volume: number;
+  /** 평균을 낼 때 쓰는 휴식 시간의 합(초)과 개수 */
+  restSec: number;
+  restCount: number;
+}
+
+/**
+ * 운동 하나의 세트 수, 볼륨, 세트 사이 휴식.
+ * 휴식은 본운동 세트 앞에서 잰 것만 센다. 그 운동의 첫 세트 앞 휴식은
+ * 앞 운동에서 넘어오며 기구를 옮긴 시간이라 뺀다.
+ */
+export function entrySummary(entry: ExerciseEntry): EntrySummary {
+  const out: EntrySummary = { sets: 0, volume: 0, restSec: 0, restCount: 0 };
+  let first = true;
+  for (const s of entry.sets) {
+    if (!s.done) continue;
+    if (isWorkSet(s)) {
+      out.sets += 1;
+      out.volume += setVolume(s);
+      if (!first && s.restSec != null) {
+        out.restSec += s.restSec;
+        out.restCount += 1;
+      }
+    }
+    first = false;
+  }
+  return out;
+}
+
+/** 평균 휴식 시간(초). 잰 휴식이 없으면 null */
+export function avgRestSec(x: { restSec: number; restCount: number }): number | null {
+  return x.restCount > 0 ? x.restSec / x.restCount : null;
+}
+
+export type PeriodKind = 'week' | 'month' | 'year';
+
+/** 지금이 속한 주·달·해에서 ago번 앞선 기간. from 이상 to 미만 (기기 현지 시간) */
+export function periodRange(kind: PeriodKind, now: number, ago = 0): { from: number; to: number } {
+  if (kind === 'week') {
+    const d = new Date(weekStart(now));
+    d.setDate(d.getDate() - ago * 7);
+    const from = d.getTime();
+    d.setDate(d.getDate() + 7);
+    return { from, to: d.getTime() };
+  }
+  const d = new Date(now);
+  const y = d.getFullYear();
+  const m = d.getMonth();
+  if (kind === 'month') return { from: new Date(y, m - ago, 1).getTime(), to: new Date(y, m - ago + 1, 1).getTime() };
+  return { from: new Date(y - ago, 0, 1).getTime(), to: new Date(y - ago + 1, 0, 1).getTime() };
+}
+
+export interface ExerciseSummary extends EntrySummary {
+  exerciseId: string;
+  /** 이 운동의 본운동 세트가 있는 기록 수 */
+  sessions: number;
+}
+
+export interface PeriodSummary extends EntrySummary {
+  /** 기간 안의 기록 수 */
+  sessions: number;
+  /** 운동 시간의 합(초). 끝난 시각이 없는 예전 기록은 빠진다 */
+  durationSec: number;
+  /** 운동별 합계. 볼륨이 큰 순서 */
+  exercises: ExerciseSummary[];
+}
+
+/** from 이상 to 미만 기간의 전체 합계와 운동별 합계 */
+export function periodSummary(sessions: Session[], from: number, to: number): PeriodSummary {
+  const out: PeriodSummary = { sessions: 0, durationSec: 0, sets: 0, volume: 0, restSec: 0, restCount: 0, exercises: [] };
+  const byId = new Map<string, ExerciseSummary>();
+  for (const session of sessions) {
+    if (session.startedAt < from || session.startedAt >= to) continue;
+    out.sessions += 1;
+    out.durationSec += sessionDurationSec(session) ?? 0;
+    const seen = new Set<string>();
+    for (const entry of session.exercises) {
+      const e = entrySummary(entry);
+      if (e.sets === 0) continue;
+      let ex = byId.get(entry.exerciseId);
+      if (!ex) byId.set(entry.exerciseId, (ex = { exerciseId: entry.exerciseId, sessions: 0, sets: 0, volume: 0, restSec: 0, restCount: 0 }));
+      if (!seen.has(entry.exerciseId)) ex.sessions += 1;
+      seen.add(entry.exerciseId);
+      for (const target of [ex, out]) {
+        target.sets += e.sets;
+        target.volume += e.volume;
+        target.restSec += e.restSec;
+        target.restCount += e.restCount;
+      }
+    }
+  }
+  out.exercises = [...byId.values()].sort((a, b) => b.volume - a.volume || b.sets - a.sets);
+  return out;
 }

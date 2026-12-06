@@ -14,7 +14,10 @@ import type { ExerciseEntry, Session, SetEntry, Settings, Unit } from '../types'
 export function plannedSet(source: SetEntry): SetEntry {
   const weight = source.plannedWeight ?? source.weight;
   const reps = source.plannedReps ?? source.reps;
+  const holdSec = source.plannedHoldSec ?? source.holdSec;
   return {
+    // 버틴 시간은 시간 기준 운동의 세트에만 둔다
+    ...(holdSec != null ? { holdSec, plannedHoldSec: holdSec } : {}),
     id: newId(),
     type: source.type,
     weight,
@@ -52,7 +55,8 @@ export function isOffPlan(s: SetEntry): boolean {
   if (!s.done) return false;
   const weightOff = s.plannedWeight != null && s.plannedWeight !== s.weight;
   const repsOff = s.plannedReps != null && s.plannedReps !== s.reps;
-  return weightOff || repsOff;
+  const holdOff = s.plannedHoldSec != null && s.plannedHoldSec !== (s.holdSec ?? null);
+  return weightOff || repsOff || holdOff;
 }
 
 /** 수행한 세트 수와 전체(목표) 세트 수 */
