@@ -19,8 +19,18 @@ export interface Exercise {
   /** 이 운동으로 세트를 세는 부위. 하나 이상이고, 부위마다 세트를 하나씩 센다 */
   muscles: MuscleGroup[];
   custom?: boolean;
+  /** 맨몸 운동. 세트의 무게는 몸에 더한 무게이고(음수면 덜어 준 보조 무게), 없거나 0이면 맨몸이다 */
+  bodyweight?: boolean;
+  /** 버틴 시간으로 적는 운동(등척성). 세트에 횟수 대신 holdSec을 적는다 */
+  timed?: boolean;
   /** 사용자가 지운 운동. 운동 선택 목록에서만 빠지고, 지난 기록에 이름과 부위가 남도록 저장은 해 둔다 */
   deleted?: boolean;
+}
+
+/** 운동의 기록 방식. 운동 선택 창에서 운동마다 고른다 */
+export interface ExerciseMode {
+  bodyweight: boolean;
+  timed: boolean;
 }
 
 export interface SetEntry {
@@ -28,6 +38,8 @@ export interface SetEntry {
   type: SetType;
   weight: number | null;
   reps: number | null;
+  /** 시간 기준 운동에서 횟수 대신 적는 버틴 시간(초). 예전 기록과 횟수로 적는 세트에는 없다 */
+  holdSec?: number | null;
   /** 6–10, 0.5 단위 */
   rpe: number | null;
   done: boolean;
@@ -44,6 +56,7 @@ export interface SetEntry {
    */
   plannedWeight?: number | null;
   plannedReps?: number | null;
+  plannedHoldSec?: number | null;
 }
 
 export interface Equipment {
@@ -109,6 +122,8 @@ export interface Settings {
   restByExercise?: Record<string, number>;
   /** 운동(exerciseId)마다 사용자가 고친 부위. 여기 없는 운동은 원래 부위를 쓴다. 예전 설정과 백업에는 없다 */
   musclesByExercise?: Record<string, MuscleGroup[]>;
+  /** 운동(exerciseId)마다 사용자가 고친 기록 방식(맨몸, 시간 기준). 여기 없는 운동은 원래 방식을 쓴다. 예전 설정과 백업에는 없다 */
+  modeByExercise?: Record<string, ExerciseMode>;
   /** 화면 테마. 'system'은 기기의 화면 모드를 따른다. 예전 설정과 백업에는 없고, 없으면 어두운 테마다 */
   theme?: ThemeSetting;
   /** 지난번보다 올릴 때 한 번에 더하는 무게(증량 폭). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */

@@ -43,15 +43,16 @@ export function weightFor(oneRm: number | null, reps: number | null, rpe: number
 
 /** 완료된 본운동 세트(워밍업 제외)인지 */
 export function isWorkSet(s: SetEntry): boolean {
-  return s.done && s.type !== 'warmup' && s.reps != null && s.reps > 0;
+  return s.done && s.type !== 'warmup' && ((s.reps ?? 0) > 0 || (s.holdSec ?? 0) > 0);
 }
 
 export function setE1rm(s: SetEntry): number | null {
   return isWorkSet(s) ? e1rm(s.weight, s.reps, s.rpe) : null;
 }
 
+/** 무게 × 횟수. 버틴 시간으로 적은 세트와 맨몸·보조 세트(무게가 0 이하)는 0이다 */
 export function setVolume(s: SetEntry): number {
-  return isWorkSet(s) && s.weight != null ? s.weight * (s.reps ?? 0) : 0;
+  return isWorkSet(s) && s.weight != null && s.weight > 0 ? s.weight * (s.reps ?? 0) : 0;
 }
 
 export function isEffectiveSet(s: SetEntry): boolean {
@@ -125,6 +126,27 @@ export function exerciseHistory(sessions: Session[], exerciseId: string): Exerci
     });
   }
   return points.sort((a, b) => a.date - b.date);
+}
+
+/** 세션마다 그 운동의 본운동 세트에서 pick이 가장 큰 값 (오래된 순). 값이 없는 세션은 빠진다 */
+export function bestPerSession(
+  sessions: Session[],
+  exerciseId: string,
+  pick: (s: SetEntry) => number | null | undefined,
+): { date: number; value: number }[] {
+  const out: { date: number; value: number }[] = [];
+  for (const session of sessions) {
+    let value: number | null = null;
+    for (const entry of session.exercises) {
+      if (entry.exerciseId !== exerciseId) continue;
+      for (const s of entry.sets) {
+        const v = isWorkSet(s) ? pick(s) : null;
+        if (v != null && v > 0 && (value == null || v > value)) value = v;
+      }
+    }
+    if (value != null) out.push({ date: session.startedAt, value });
+  }
+  return out.sort((a, b) => a.date - b.date);
 }
 
 export function bestE1rm(sessions: Session[], exerciseId: string): number | null {
