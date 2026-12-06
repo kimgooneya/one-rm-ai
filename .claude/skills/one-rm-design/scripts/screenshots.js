@@ -53,6 +53,11 @@ function seed(withActive) {
           set('work', dl, 3, 8, start + 2900000, 600), set('work', dl, 3, 8.5, start + 3200000, 300) ] }] : [
           { id: id(), exerciseId: 'barbell-row', variation: '', equipment: eq(), note: '', sets: [
           set('work', 70, 8, 8, start + 2900000, 600), set('amrap', 70, 10, 10, start + 3200000, 300) ] }]),
+        // 맨몸 운동(더한 무게, 맨몸)과 시간 기준 운동
+        { id: id(), exerciseId: 'pull-up', variation: '', equipment: eq(), note: '', sets: [
+          set('work', 10, 5, 8, start + 3500000, 300), set('work', null, 9 - (w % 3), 9, start + 3680000, 180) ] },
+        { id: id(), exerciseId: 'plank', variation: '', equipment: eq(), note: '', sets: [
+          set('work', null, null, 8, start + 3900000, 220, { holdSec: 75 - w * 5 }), set('work', null, null, 9, start + 4050000, 90, { holdSec: 60 - w * 5 }) ] },
       ],
     });
   }
@@ -66,6 +71,10 @@ function seed(withActive) {
         { ...set('backoff', 105, 5, null, null, null), done: false, id: 'u1' } ] },
       { id: 'e2', exerciseId: 'bench-press', variation: '', equipment: eq(), note: '', sets: [
         { ...set('work', 80, 5, null, null, null), done: false, id: 'u2' } ] },
+      { id: 'e3', exerciseId: 'pull-up', variation: '', equipment: eq(), note: '', sets: [
+        { ...set('work', 10, 5, null, null, null), done: false, id: 'u3' }, { ...set('work', null, 8, null, null, null), done: false, id: 'u4' } ] },
+      { id: 'e4', exerciseId: 'plank', variation: '', equipment: eq(), note: '', sets: [
+        { ...set('work', null, null, null, null, null, { holdSec: 75 }), done: false, id: 'u5' } ] },
     ],
   };
   const kv = { settings: JSON.stringify({ unit: "kg", restTargetSec: 180, theme: process.env.THEME || "dark", onboarded: true, height: 176, bodyLog: [0, 9, 21, 35].map((d, i) => ({ date: new Date(now - d * DAY).toLocaleDateString('sv'), weight: 78.4 + i * 0.4, muscle: i === 1 ? null : 35.6 - i * 0.2 })) }), sessionIndex: JSON.stringify(sessions.map((s) => s.id)) };
@@ -154,9 +163,23 @@ async function launch() {
     await shot(page, '06c-reps-wheel');
     await tap(page, '확인');
   });
+  await step('맨몸 운동과 시간 기준 운동', async () => {
+    await page.getByLabel('1번 세트 시간', { exact: true }).scrollIntoViewIfNeeded();
+    await shot(page, '06d-workout-bodyweight-timed');
+    // 세 번째 운동(풀업)의 무게 칸: 더한 무게나 보조 무게를 고른다
+    await page.getByLabel('1번 세트 무게', { exact: true }).nth(2).click({ timeout: 5000 });
+    await shot(page, '06e-bodyweight-load');
+    await tap(page, '확인');
+    await tap(page, '1번 세트 시간');
+    await shot(page, '06f-hold-wheel');
+    await tap(page, '확인');
+  });
   await step('운동 선택', async () => {
     await tap(page, '운동 추가');
     await shot(page, '07-exercise-picker');
+    await tap(page, '플랭크 설정');
+    await shot(page, '07b-exercise-setup');
+    await tap(page, '목록으로');
     await tap(page, '데드리프트');
     await page.getByLabel('운동 추가', { exact: true }).scrollIntoViewIfNeeded();
     await shot(page, '08-workout-prefilled');
