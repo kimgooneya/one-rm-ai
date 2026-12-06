@@ -81,6 +81,16 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 운동 하나는 자세한 부위를 여러 개 가진다(`Exercise.muscles`). 집계는 부위마다 세트를 하나씩 센다(`muscleStats`). 큰 구분으로 셀 때는(`groupStats`) 한 운동이 같은 구분의 부위를 여럿 써도 세트를 한 번만 센다. 그래서 큰 구분의 세트 수는 자세한 부위의 합이 아니다. 두 단계로 나누기 전에 저장된 값(`chest`, `back`, `shoulders`, `core`)은 `cleanMuscles`가 그 구분의 부위 전부로 바꾼다. 사용자가 운동 선택 창(`ExercisePicker.tsx`)에서 고친 부위는 `Settings.musclesByExercise`에 저장되고 `store.tsx`가 운동 목록에 입힌다(`src/lib/muscles.ts`의 `applyMuscleEdits`, 테스트는 `tests/muscles.test.ts`). 기록에는 운동 id만 있으므로 부위를 고치면 지난 기록의 집계도 바뀐다. 직접 추가한 운동은 같은 창에서 이름을 바꾸거나 지울 수 있다. 지운 운동은 저장에서 빼지 않고 `Exercise.deleted`만 붙여 운동 선택 목록에서 감추므로 지난 기록에는 이름과 부위가 남는다. 예전에 추가한 운동에는 `muscle` 하나만 저장돼 있어 불러올 때와 백업을 가져올 때 `normalizeExercise`로 맞춘다.
 
+### 맨몸 운동과 시간 기준 운동
+
+운동마다 기록 방식 두 가지를 켤 수 있다(`Exercise.bodyweight`, `Exercise.timed`). 운동 선택 창의 운동 설정에서 고르고, 고친 값은 부위와 같은 방식으로 `Settings.modeByExercise`에 저장돼 `store.tsx`가 운동 목록에 입힌다(`src/lib/mode.ts`, 테스트는 `tests/mode.test.ts`). 화면은 `modeOf(exerciseById(id))`로 방식을 얻어 `SetRow`와 `describe.ts`의 `setSummary`, `setDetails`, `loadText`, `amountText`에 넘긴다.
+
+- 맨몸 운동은 `SetEntry.weight`가 몸에 더한 무게다. 없거나 0이면 맨몸, 음수면 덜어 준 보조 무게다. 더한 무게만으로는 1RM을 추정할 수 없어서 화면에서 e1RM과 신기록 표시를 감춘다(`calc.ts`는 방식을 모르므로 감추는 일은 화면이 한다). 볼륨은 0보다 큰 무게만 센다.
+- 시간 기준 운동은 횟수 대신 버틴 시간을 `SetEntry.holdSec`(초)에 적는다. `isWorkSet`은 횟수나 버틴 시간 중 하나가 있으면 본운동 세트로 센다. 횟수가 없으므로 볼륨과 e1RM은 없다. 계획값은 `plannedHoldSec`이다.
+- 통계 탭의 운동별 기록은 이 두 방식의 운동에서 추정 1RM 대신 최다 횟수나 최장 시간(`bestPerSession`)을 보여 준다.
+
+기록에는 운동 id만 있으므로 방식을 고치면 지난 기록도 새 방식으로 보인다. 방식을 바꾸기 전에 적은 횟수나 시간은 지우지 않고 `amountText`가 그대로 보여 준다.
+
 ### 웹 호환
 
 실제 기기 없이 동작을 확인할 때 웹 번들을 쓰므로 웹에서도 깨지지 않게 유지한다.

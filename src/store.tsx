@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { BUILTIN_EXERCISES } from './data/exercises';
 import { resumeSession } from './lib/duration';
 import { newId } from './lib/format';
+import { applyModeEdits, modeOf, withModeEdit } from './lib/mode';
 import { applyMuscleEdits, cleanMuscles } from './lib/muscles';
 import { plannedSet } from './lib/plan';
 import { withProfile } from './lib/profile';
@@ -10,6 +11,7 @@ import type {
   BackupFile,
   Exercise,
   ExerciseEntry,
+  ExerciseMode,
   Muscle,
   PostCheck,
   PreCheck,
@@ -25,13 +27,13 @@ interface Store {
   exercises: Exercise[];
   exerciseById: (id: string) => Exercise | undefined;
   exerciseName: (id: string) => string;
-  addCustomExercise: (name: string, muscles: Muscle[]) => Exercise;
+  addCustomExercise: (name: string, muscles: Muscle[], mode: ExerciseMode) => Exercise;
   /** 직접 추가한 운동의 이름을 바꾼다. 지난 기록에도 새 이름으로 보인다 */
   renameCustomExercise: (exerciseId: string, name: string) => void;
   /** 직접 추가한 운동을 운동 선택 목록에서 지운다. 지난 기록에는 이름이 남는다 */
   deleteCustomExercise: (exerciseId: string) => void;
-  /** 운동의 부위를 고친다. null이면 고친 것을 지워 원래 부위로 되돌린다 */
-  setExerciseMuscles: (exerciseId: string, muscles: Muscle[] | null) => void;
+  /** 운동의 부위와 기록 방식(맨몸, 시간 기준)을 고친다. null이면 고친 것을 지워 원래대로 되돌린다 */
+  setExerciseSetup: (exerciseId: string, setup: { muscles: Muscle[]; mode: ExerciseMode } | null) => void;
   /** 최신순 */
   sessions: Session[];
   active: Session | null;
@@ -61,6 +63,7 @@ export function newSet(prev?: SetEntry): SetEntry {
     type: prev?.type ?? 'work',
     weight: prev?.weight ?? null,
     reps: prev?.reps ?? null,
+    ...(prev?.holdSec != null ? { holdSec: prev.holdSec } : {}),
     rpe: null,
     done: false,
     completedAt: null,
@@ -122,16 +125,23 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const exercises = useMemo(
-    () => applyMuscleEdits([...BUILTIN_EXERCISES, ...custom], settings.musclesByExercise),
-    [custom, settings.musclesByExercise],
+    () => applyModeEdits(applyMuscleEdits([...BUILTIN_EXERCISES, ...custom], settings.musclesByExercise), settings.modeByExercise),
+    [custom, settings.musclesByExercise, settings.modeByExercise],
   );
   const exerciseMap = useMemo(() => new Map(exercises.map((x) => [x.id, x])), [exercises]);
   const exerciseById = useCallback((id: string) => exerciseMap.get(id), [exerciseMap]);
   const exerciseName = useCallback((id: string) => exerciseMap.get(id)?.name ?? '삭제된 운동', [exerciseMap]);
 
   const addCustomExercise = useCallback(
-    (name: string, muscles: Muscle[]) => {
-      const ex: Exercise = { id: `custom-${newId()}`, name: name.trim(), muscles: cleanMuscles(muscles), custom: true };
+    (name: string, muscles: Muscle[], mode: ExerciseMode) => {
+      const ex: Exercise = {
+        id: `custom-${newId()}`,
+        name: name.trim(),
+        muscles: cleanMuscles(muscles),
+        custom: true,
+        ...(mode.bodyweight ? { bodyweight: true } : {}),
+        ...(mode.timed ? { timed: true } : {}),
+      };
       const next = [...custom, ex];
       setCustom(next);
       persist(storage.saveCustomExercises(next));
@@ -161,14 +171,17 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     [patchCustomExercise],
   );
 
-  const setExerciseMuscles = useCallback(
-    (exerciseId: string, muscles: Muscle[] | null) => {
-      const edits = { ...settings.musclesByExercise };
-      if (muscles) edits[exerciseId] = cleanMuscles(muscles);
-      else delete edits[exerciseId];
-      setSettings({ ...settings, musclesByExercise: edits });
+  const setExerciseSetup = useCallback(
+    (exerciseId: string, setup: { muscles: Muscle[]; mode: ExerciseMode } | null) => {
+      const muscles = { ...settings.musclesByExercise };
+      if (setup) muscles[exerciseId] = cleanMuscles(setup.muscles);
+      else delete muscles[exerciseId];
+      // 기록 방식은 원래 방식과 다를 때만 적어 둔다
+      const base = modeOf([...BUILTIN_EXERCISES, ...custom].find((x) => x.id === exerciseId));
+      const modes = withModeEdit(settings.modeByExercise, exerciseId, setup?.mode ?? base, base);
+      setSettings({ ...settings, musclesByExercise: muscles, modeByExercise: modes });
     },
-    [settings, setSettings],
+    [settings, setSettings, custom],
   );
 
   const writeActive = useCallback((s: Session | null) => {
@@ -264,7 +277,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     addCustomExercise,
     renameCustomExercise,
     deleteCustomExercise,
-    setExerciseMuscles,
+    setExerciseSetup,
     sessions,
     active,
     startSession,

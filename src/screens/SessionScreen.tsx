@@ -15,9 +15,10 @@ import {
   sessionVolume,
   setE1rm,
 } from '../lib/calc';
-import { entryTags, setDetails } from '../lib/describe';
+import { amountText, entryTags, loadText, setDetails } from '../lib/describe';
 import { sessionDurationSec } from '../lib/duration';
 import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime } from '../lib/format';
+import { modeOf } from '../lib/mode';
 import { useStore } from '../store';
 import { c, f, rpeColor, themed } from '../theme';
 import type { Muscle } from '../types';
@@ -34,10 +35,11 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
     );
   }
   const u = settings.unit;
+  // 맨몸 운동의 무게는 더한 무게뿐이라 1RM을 추정하지 않는다
   const prs = newE1rmPRs(
     session,
     sessions.filter((x) => x.startedAt < session.startedAt),
-  );
+  ).filter((p) => !exerciseById(p.exerciseId)?.bodyweight);
   const prIds = new Set(prs.map((p) => p.exerciseId));
   const pre = session.pre;
   // [이름, 숫자, 단위]
@@ -128,7 +130,8 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
       )}
 
       {session.exercises.map((entry) => {
-        const allTimeBest = bestE1rm(sessions, entry.exerciseId);
+        const mode = modeOf(exerciseById(entry.exerciseId));
+        const allTimeBest = mode.bodyweight ? null : bestE1rm(sessions, entry.exerciseId);
         const tags = entryTags(entry);
         const sum = entrySummary(entry);
         const rest = avgRestSec(sum);
@@ -147,7 +150,7 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
                   <Text style={s.hint}> 세트</Text>
                 </Text>
                 <Text numberOfLines={1}>
-                  <Num style={st.sum}>{fmtInt(sum.volume)}</Num>
+                  <Num style={[st.sum, sum.volume === 0 && { color: c.faint }]}>{sum.volume > 0 ? fmtInt(sum.volume) : '–'}</Num>
                   <Text style={s.hint}> {u} 볼륨</Text>
                 </Text>
                 <Text numberOfLines={1}>
@@ -160,17 +163,20 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
             <View style={s.headRule} />
             <View style={[s.row, { marginTop: 6, marginBottom: 2 }]}>
               <Text style={[st.head, { width: 34, textAlign: 'left' }]}>세트</Text>
-              <Text style={[st.head, { flex: 1, textAlign: 'left' }]}>무게 × 횟수</Text>
+              <Text style={[st.head, { flex: 1, textAlign: 'left' }]}>
+                {mode.bodyweight ? '추가 무게' : '무게'} × {mode.timed ? '시간' : '횟수'}
+              </Text>
               <Text style={[st.head, { width: 48 }]}>RPE</Text>
               <Text style={[st.head, { width: 68, textAlign: 'right' }]}>e1RM</Text>
             </View>
             {entry.sets.map((set, i) => {
-              const est = setE1rm(set);
+              const est = mode.bodyweight ? null : setE1rm(set);
               const warm = set.type === 'warmup';
+              const load = loadText(set.weight, mode);
               const extra = [
                 set.type !== 'work' ? SET_TYPE_LABEL[set.type] : null,
                 est != null && allTimeBest ? `최고 대비 ${Math.round((est / allTimeBest) * 100)}%` : null,
-                ...setDetails(set, u),
+                ...setDetails(set, u, mode),
               ].filter(Boolean);
               return (
                 <View key={set.id} style={st.setRow}>
@@ -180,9 +186,13 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
                       {set.type !== 'work' && <Text style={st.tag}> {SET_TYPE_SHORT[set.type]}</Text>}
                     </Text>
                     <Text style={{ flex: 1 }}>
-                      <Num style={[st.main, warm && { color: c.sub }]}>{fmtNum(set.weight)}</Num>
-                      <Text style={s.hint}> {u}  ×  </Text>
-                      <Num style={[st.main, warm && { color: c.sub }]}>{set.reps ?? '-'}</Num>
+                      {load.unit ? (
+                        <Num style={[st.main, warm && { color: c.sub }]}>{load.text}</Num>
+                      ) : (
+                        <Text style={[st.bare, warm && { color: c.sub }]}>{load.text}</Text>
+                      )}
+                      <Text style={s.hint}>{load.unit ? ` ${u}` : ''}  ×  </Text>
+                      <Num style={[st.main, warm && { color: c.sub }]}>{amountText(set, mode)}</Num>
                     </Text>
                     <Num style={[st.main, { width: 48, textAlign: 'center', color: rpeColor(set.rpe) }]}>
                       {set.rpe ?? '–'}
@@ -219,6 +229,7 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
 const st = themed(() => ({
   head: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'center' },
   setRow: { paddingVertical: 7, borderBottomWidth: 1, borderColor: c.border },
+  bare: { color: c.text, fontSize: 17, fontWeight: '800' },
   tag: { color: c.faint, fontSize: 10, fontWeight: '700' },
   sum: { fontSize: 20, color: c.text },
   main: { fontSize: 26, lineHeight: 28, fontFamily: f.num },

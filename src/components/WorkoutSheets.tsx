@@ -4,7 +4,7 @@ import { EQUIPMENT, RPE_OPTIONS, SET_TYPES, SET_TYPE_LABEL } from '../data/exerc
 import { c, r, rpeColor, themed } from '../theme';
 import type { ExerciseEntry, SetEntry } from '../types';
 import { Button, Chip, Label, Num, Sheet, TextField, s } from './ui';
-import { DurationWheels, RepsWheel, WeightWheels } from './Wheel';
+import { DurationWheels, HoldWheels, RepsWheel, WeightWheels } from './Wheel';
 
 /** 운동 중 화면에서 여는 시트들. 대상이 null이면 닫힌 상태다 */
 
@@ -14,6 +14,8 @@ export function RpeSheet(props: {
   title: string;
   /** 예: 100kg × 5 */
   summary: string;
+  /** 시간 기준 운동 */
+  timed?: boolean;
   onPick: (rpe: number | null) => void;
   onClose: () => void;
 }) {
@@ -22,7 +24,7 @@ export function RpeSheet(props: {
     <Sheet visible={!!set} onClose={props.onClose} title={props.title}>
       {set && (
         <View>
-          <Text style={[s.sub, { marginBottom: 10 }]}>{props.summary} · 이 세트를 끝냈을 때 몇 회 더 할 수 있었나요?</Text>
+          <Text style={[s.sub, { marginBottom: 10 }]}>{props.summary} · {props.timed ? '이 세트를 얼마나 힘들게 버텼나요?' : '이 세트를 끝냈을 때 몇 회 더 할 수 있었나요?'}</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', margin: -4 }}>
             {RPE_OPTIONS.map(([v, desc]) => {
               const on = set.rpe === v;
@@ -69,24 +71,43 @@ export function WeightSheet(props: {
   title: string;
   unit: string;
   start: number;
+  /** 맨몸 운동이면 몸에 더한 무게나 덜어 준 보조 무게를 고른다. 보조 무게는 음수로 적힌다 */
+  bodyweight?: boolean;
   onPick: (weight: number) => void;
   onClose: () => void;
 }) {
-  const { set } = props;
+  const { set, bodyweight } = props;
   const [draft, setDraft] = useState(0);
+  const [assist, setAssist] = useState(false);
   // 창을 열 때마다 그 세트의 무게에서 시작한다
   useEffect(() => {
-    if (set) setDraft(set.weight ?? props.start);
+    if (!set) return;
+    const from = set.weight ?? props.start;
+    setDraft(Math.abs(from));
+    setAssist(!!bodyweight && from < 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [set?.id]);
   return (
     <Sheet visible={!!set} onClose={props.onClose} title={props.title}>
       {set && (
         <View>
+          {bodyweight && (
+            <View style={{ marginBottom: 14 }}>
+              <View style={{ flexDirection: 'row', gap: 6 }}>
+                <Chip label="추가 중량" active={!assist} onPress={() => setAssist(false)} />
+                <Chip label="보조" active={assist} onPress={() => setAssist(true)} />
+              </View>
+              <Text style={[s.sub, { marginTop: 8 }]}>
+                {assist
+                  ? '밴드나 머신이 덜어 준 무게를 고릅니다. 0이면 맨몸입니다.'
+                  : '조끼나 벨트로 몸에 더한 무게를 고릅니다. 0이면 맨몸입니다.'}
+              </Text>
+            </View>
+          )}
           <View style={{ alignSelf: 'center' }}>
             <WeightWheels label="무게" value={draft} onChange={setDraft} unit={props.unit} />
           </View>
-          <Button label="확인" large style={{ marginTop: 16 }} onPress={() => props.onPick(draft)} />
+          <Button label="확인" large style={{ marginTop: 16 }} onPress={() => props.onPick(assist && draft > 0 ? -draft : draft)} />
         </View>
       )}
     </Sheet>
@@ -113,6 +134,34 @@ export function RepsSheet(props: {
         <View>
           <View style={{ alignSelf: 'center' }}>
             <RepsWheel label="횟수" value={draft} onChange={setDraft} />
+          </View>
+          <Button label="확인" large style={{ marginTop: 16 }} onPress={() => props.onPick(draft)} />
+        </View>
+      )}
+    </Sheet>
+  );
+}
+
+/** 시간 기준 운동에서 세트의 버틴 시간을 굴려서 고른다. 무게 창과 같은 방식이다 */
+export function HoldSheet(props: {
+  set: SetEntry | null;
+  title: string;
+  start: number;
+  onPick: (holdSec: number) => void;
+  onClose: () => void;
+}) {
+  const { set } = props;
+  const [draft, setDraft] = useState(0);
+  useEffect(() => {
+    if (set) setDraft(set.holdSec ?? props.start);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [set?.id]);
+  return (
+    <Sheet visible={!!set} onClose={props.onClose} title={props.title}>
+      {set && (
+        <View>
+          <View style={{ alignSelf: 'center' }}>
+            <HoldWheels label="시간" value={draft} onChange={setDraft} />
           </View>
           <Button label="확인" large style={{ marginTop: 16 }} onPress={() => props.onPick(draft)} />
         </View>

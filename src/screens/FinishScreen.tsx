@@ -10,7 +10,7 @@ import { c } from '../theme';
 const ONE_TO_TEN = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 export function FinishScreen(props: { onSaved: (id: string) => void; onBack: () => void }) {
-  const { active, finishSession, settings, sessions, exerciseName } = useStore();
+  const { active, finishSession, settings, sessions, exerciseName, exerciseById } = useStore();
   const [sessionRpe, setSessionRpe] = useState<number | null>(null);
   const [note, setNote] = useState('');
   const [now] = useState(Date.now());
@@ -18,7 +18,8 @@ export function FinishScreen(props: { onSaved: (id: string) => void; onBack: () 
 
   const unchecked = active.exercises.reduce((n, x) => n + x.sets.filter((v) => !v.done).length, 0);
   // 지난 기록이 있는 운동에서 e1RM 최고 기록을 넘긴 것만 보여 준다
-  const prs = newE1rmPRs(active, sessions).filter((p) => p.previous != null);
+  // 맨몸 운동의 무게는 더한 무게뿐이라 1RM을 추정하지 않는다
+  const prs = newE1rmPRs(active, sessions).filter((p) => p.previous != null && !exerciseById(p.exerciseId)?.bodyweight);
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
