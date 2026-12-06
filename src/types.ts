@@ -44,6 +44,8 @@ export interface SetEntry {
    */
   plannedWeight?: number | null;
   plannedReps?: number | null;
+  /** 목표 RPE. 프로그램에서 불러오거나 운동 중에 직접 고른다. 수행 RPE(rpe)를 적어도 바뀌지 않는다. 예전 기록에는 없다 */
+  plannedRpe?: number | null;
 }
 
 export interface Equipment {
@@ -61,6 +63,10 @@ export interface ExerciseEntry {
   equipment: Equipment;
   note: string;
   sets: SetEntry[];
+  /** 이 운동을 불러온 프로그램. 직접 더한 운동과 예전 기록에는 없다 */
+  programId?: string;
+  /** 프로그램에서 이 운동에 따로 정한 증량 폭. 없으면 설정의 기본 증량 폭을 쓴다 */
+  weightStep?: number;
 }
 
 /** 운동 시작 전 입력 */
@@ -96,7 +102,32 @@ export interface Session {
   pausedAt?: number | null;
   /** 일시 중지해 둔 시간의 합(ms). 운동 시간에서 뺀다. 예전 기록에는 없다 */
   pausedMs?: number;
+  /** 이 운동을 시작할 때 불러온 프로그램들. 운동 중에 그 프로그램의 운동을 모두 지워도 남는다. 예전 기록에는 없다 */
+  programIds?: string[];
   exercises: ExerciseEntry[];
+}
+
+/** 프로그램의 세트 하나. 무게는 그 운동의 지난 기록이 없을 때만 쓰는 시작값이다 */
+export interface ProgramSet {
+  type: SetType;
+  reps: number | null;
+  weight: number | null;
+  targetRpe: number | null;
+}
+
+export interface ProgramItem {
+  exerciseId: string;
+  variation: string;
+  sets: ProgramSet[];
+  /** 이 운동의 증량 폭. 없으면 설정의 기본 증량 폭, 0이면 올리지 않는다 */
+  weightStep?: number;
+}
+
+/** 운동 묶음 하나. "상체", "팔", "Day 1" */
+export interface Program {
+  id: string;
+  name: string;
+  items: ProgramItem[];
 }
 
 export type Unit = 'kg' | 'lb';
@@ -141,4 +172,6 @@ export interface BackupFile {
   settings: Settings;
   customExercises: Exercise[];
   sessions: Session[];
+  /** 예전 백업에는 없다 */
+  programs?: Program[];
 }

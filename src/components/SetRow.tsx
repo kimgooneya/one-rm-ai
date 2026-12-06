@@ -20,6 +20,10 @@ export function SetRow(props: {
   prevSet: SetEntry | undefined;
   /** 눌러서 무게 칸에 채울 수 있는 추천 무게. 지금 할 세트에만 넘긴다 */
   suggestions?: { label: string; weight: number }[];
+  /** 지금 할 세트의 무게를 지난번보다 올리지 않은 까닭 */
+  hold?: string;
+  /** 프로그램을 고치는 중이다. RPE 칸은 목표 RPE만 보여 준다 */
+  planning?: boolean;
   onChange: (patch: Partial<SetEntry>) => void;
   /** 없으면 저장된 기록을 고치는 중이다. 완료 버튼이 없고 모든 칸이 고칠 수 있는 칸으로 보인다 */
   onToggleDone?: () => void;
@@ -33,11 +37,15 @@ export function SetRow(props: {
   const { set, index, unit: u, isNext, isPr, prevSet } = props;
   const no = index + 1;
   const est = setE1rm(set);
-  const info = [
+  // 프로그램을 고칠 때는 수행 기록에서 나오는 보조 문구가 없다
+  const info = props.planning ? [] : [
     est != null ? `e1RM ${fmtNum(est)}${u}` : null,
     ...setDetails(set, u),
     !set.done && prevSet ? `이전 ${setSummary(prevSet, u)}${prevSet.rpe != null ? ` @${prevSet.rpe}` : ''}` : null,
+    props.hold ?? null,
   ].filter(Boolean);
+  // 수행 RPE를 적기 전에는 목표 RPE를 흐리게 보여 준다
+  const showTarget = set.rpe == null && set.plannedRpe != null;
   const warm = set.type === 'warmup';
   // 끝낸 세트는 칸을 지우고 초크로 쓴 글자만 남긴다. 아직 안 한 세트는 채울 칸으로 보인다
   const editing = !props.onToggleDone;
@@ -73,11 +81,18 @@ export function SetRow(props: {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${no}번 세트 RPE`}
+          accessibilityLabel={showTarget ? `${no}번 세트 목표 RPE` : `${no}번 세트 RPE`}
           onPress={props.onOpenRpe}
           style={[st.rpeBtn, cell]}
         >
-          <Num style={{ fontSize: 28, color: rpeColor(set.rpe) }}>{set.rpe ?? '–'}</Num>
+          {showTarget ? (
+            <>
+              <Num style={{ fontSize: 24, lineHeight: 26, color: props.planning ? c.text : c.sub }}>{set.plannedRpe}</Num>
+              <Text style={st.typeTag}>목표</Text>
+            </>
+          ) : (
+            <Num style={{ fontSize: 28, color: rpeColor(set.rpe) }}>{set.rpe ?? '–'}</Num>
+          )}
         </Pressable>
         {!editing && <Pressable
           accessibilityRole="checkbox"

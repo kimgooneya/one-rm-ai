@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Icon, IconButton, Label, Num, NumInput, Scale, SectionTitle, Title, s } from '../components/ui';
+import { Button, Chip, Icon, IconButton, Label, Num, NumInput, Scale, SectionTitle, Title, s } from '../components/ui';
 import { sessionExerciseNames } from '../lib/describe';
 import { fmtDate, fmtMonthDay, fmtWeekday } from '../lib/format';
 import { isSameWeekdayLastWeek, planFromSession } from '../lib/plan';
+import { planFromPrograms } from '../lib/program';
 import { useStore } from '../store';
 import { c, themed } from '../theme';
 import type { PreCheck } from '../types';
@@ -13,7 +14,7 @@ const ONE_TO_FIVE = [1, 2, 3, 4, 5];
 const RECENT = 4;
 
 export function CheckInScreen(props: { onStarted: () => void; onCancel: () => void }) {
-  const { sessions, startSession, exerciseName } = useStore();
+  const { sessions, startSession, exerciseName, programs, settings } = useStore();
   const [now] = useState(Date.now());
   const [pre, setPre] = useState<PreCheck>({
     sleepHours: null,
@@ -27,7 +28,20 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
   const recent = sessions.slice(0, RECENT);
   const source = recent.find((x) => x.id === sourceId) ?? null;
 
-  const pick = (id: string) => setSourceId(id === sourceId ? null : id);
+  // 오늘 할 프로그램. 여러 개를 고르면 함께 한다
+  const [picked, setPicked] = useState<string[]>([]);
+  const chosen = programs.filter((p) => picked.includes(p.id));
+  const plan = chosen.length ? planFromPrograms(chosen, sessions, settings) : null;
+
+  // 프로그램과 지난 운동은 함께 고르지 않는다
+  const pickSource = (id: string) => {
+    setSourceId(id === sourceId ? null : id);
+    setPicked([]);
+  };
+  const togglePicked = (id: string) => {
+    setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
+    setSourceId(null);
+  };
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
@@ -35,10 +49,20 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
       <Title>운동 전</Title>
       <Text style={[s.sub, { marginTop: 4 }]}>비워 둔 항목은 기록하지 않습니다.</Text>
 
-      {recent.length > 0 && (
+      {(recent.length > 0 || programs.length > 0) && (
         <View>
           <SectionTitle>오늘 계획</SectionTitle>
-          <Label>지난 운동을 오늘 계획으로 불러오기</Label>
+          {programs.length > 0 && (
+            <View style={{ marginBottom: 18 }}>
+              <Label>프로그램</Label>
+              <View style={st.chips}>
+                {programs.map((p) => (
+                  <Chip key={p.id} label={p.name} active={picked.includes(p.id)} onPress={() => togglePicked(p.id)} />
+                ))}
+              </View>
+            </View>
+          )}
+          {recent.length > 0 && <Label>지난 운동을 오늘 계획으로 불러오기</Label>}
           {recent.map((x) => {
             const on = x.id === sourceId;
             const names = sessionExerciseNames(x, exerciseName);
@@ -49,8 +73,8 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
                 accessibilityRole="button"
                 accessibilityLabel={`${fmtDate(x.startedAt)} 운동 불러오기`}
                 accessibilityState={{ selected: on }}
-                onPress={() => pick(x.id)}
-                style={st.source}
+                onPress={() => pickSource(x.id)}
+                style={[st.source, st.block]}
               >
                 <View style={{ width: 60 }}>
                   <Num style={{ fontSize: 22, lineHeight: 24, color: on ? c.text : c.sub }}>{fmtMonthDay(x.startedAt)}</Num>
@@ -70,10 +94,12 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
               </Pressable>
             );
           })}
-          <Text style={[s.hint, { marginTop: 8 }]}>
-            {source
-              ? '무게와 횟수를 계획으로 가져옵니다. 수행 여부, RPE, 메모는 가져오지 않습니다.'
-              : '고르지 않으면 빈 운동으로 시작합니다.'}
+          <Text style={[s.hint, { marginTop: 8, lineHeight: 18 }]}>
+            {plan
+              ? `${plan.map((x) => exerciseName(x.exerciseId)).join(', ')} · ${plan.reduce((n, x) => n + x.sets.length, 0)}세트. 무게는 운동마다 지난 기록에서 이어받습니다.`
+              : source
+                ? '무게와 횟수를 계획으로 가져옵니다. 수행 여부, RPE, 메모는 가져오지 않습니다.'
+                : '고르지 않으면 빈 운동으로 시작합니다.'}
           </Text>
         </View>
       )}
@@ -103,7 +129,8 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
         large
         style={{ marginTop: 28 }}
         onPress={() => {
-          startSession(pre, source ? planFromSession(source) : []);
+          if (plan) startSession(pre, plan, { programIds: chosen.map((p) => p.id) });
+          else startSession(pre, source ? planFromSession(source) : []);
           props.onStarted();
         }}
       />
@@ -118,7 +145,7 @@ const st = themed(() => ({
     gap: 8,
     minHeight: 56,
     paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderColor: c.border,
   },
+  block: { borderBottomWidth: 1, borderColor: c.border },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 }));

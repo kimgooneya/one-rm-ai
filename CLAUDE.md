@@ -32,7 +32,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 내비게이션 라이브러리를 쓰지 않는다. `App.tsx`의 `Root`가 `tab`과 `route` 상태로 화면을 고르고, 각 화면은 `onBack`, `onFinish` 같은 콜백으로만 이동을 요청한다. 화면을 추가하면 `Route` 타입, 본문 분기, 안드로이드 뒤로 가기 처리(`BackHandler`) 세 곳을 함께 고친다.
 
-운동 흐름은 `checkin`(운동 전 입력) → `workout` → `finish`(운동 후 입력) → `session`(저장된 기록 상세) 순서다. `profile`은 설정 탭에서 들어가는 프로필 화면이다. `edit`은 기록 상세에서 들어가는 기록 수정 화면(`SessionEditScreen.tsx`)이다. 고친 내용을 화면이 들고 있다가 "저장"을 누르면 `updateSession`으로 반영한다. 세트 줄과 시트(무게를 굴려 고르는 창 포함)는 운동 중 화면의 것(`SetRow`, `WorkoutSheets.tsx`)을 함께 쓰고, `SetRow`에 `onToggleDone`을 넘기지 않으면 완료 버튼이 없는 수정용 줄이 된다. 여기서 더하는 세트는 `done: true`로 만든다.
+운동 흐름은 `checkin`(운동 전 입력) → `workout` → `finish`(운동 후 입력) → `session`(저장된 기록 상세) 순서다. `profile`은 설정 탭에서 들어가는 프로필 화면이다. 프로그램 목록 화면(`ProgramsScreen.tsx`)은 하단 탭 바의 "프로그램" 탭이고, `program`은 거기서 여는 프로그램 편집 화면(`ProgramEditScreen.tsx`)이다. 프로그램 편집 화면도 세트 줄과 시트를 운동 중 화면과 함께 쓴다(`SetRow`의 `planning`, `RpeSheet`의 `targetOnly`, `SetDetailSheet`의 `typeOnly`). `edit`은 기록 상세에서 들어가는 기록 수정 화면(`SessionEditScreen.tsx`)이다. 고친 내용을 화면이 들고 있다가 "저장"을 누르면 `updateSession`으로 반영한다. 세트 줄과 시트(무게를 굴려 고르는 창 포함)는 운동 중 화면의 것(`SetRow`, `WorkoutSheets.tsx`)을 함께 쓰고, `SetRow`에 `onToggleDone`을 넘기지 않으면 완료 버튼이 없는 수정용 줄이 되고, 프로그램 편집 화면은 세트 줄을 `SwipeRow`로 감싸 왼쪽으로 밀어 지운다(`onEdit`을 넘기지 않으면 삭제 버튼만 있다). 여기서 더하는 세트는 `done: true`로 만든다.
 
 처음 설치하면 `Settings.onboarded`가 없어서 `Root`가 다른 화면 대신 첫 실행 화면(`WelcomeScreen.tsx`)을 보여 준다.
 
@@ -57,11 +57,15 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 집계 규칙은 `isWorkSet`과 `isEffectiveSet`에 모여 있다. 워밍업 세트와 완료 표시하지 않은 세트는 모든 집계에서 빠지고, 12회를 넘는 세트는 1RM 추정과 PR에서 빠진다. 규칙을 바꾸면 `tests/calc.test.ts`를 함께 고친다.
 
-`src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. 운동 중 다음에 할 세트 아래에 뜨는 추천 무게도 여기서 계산한다. `overloadSuggestion`이 지난번 같은 순서 세트에 증량 폭(`Settings.weightStep`, 없으면 `weightStepFor`의 기본값)을 더해 구한다. 증량 폭은 설정에서 직접 적고 `MIN_WEIGHT_STEP`(0.5) 이상만 저장한다. 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다. 예전 기록에는 지금은 쓰지 않는 `plan`(세션 목표 RPE, 블록·주차·운동일 이름)이 남아 있을 수 있는데 읽지 않는다.
+`src/lib/plan.ts`도 같은 방식의 순수 함수 모음이다(테스트는 `tests/plan.test.ts`). 지난 운동을 오늘 계획으로 복사하고, 세트의 계획값(`plannedWeight`, `plannedReps`)과 수행값의 차이를 판단한다. 계획값은 세트를 불러올 때 정해지고 그 뒤 무게와 횟수를 고쳐도 바뀌지 않는다. 운동 중 다음에 할 세트 아래에 뜨는 추천 무게도 여기서 계산한다. `overloadSuggestion`이 지난번 같은 순서 세트에 증량 폭(`Settings.weightStep`, 없으면 `weightStepFor`의 기본값)을 더해 구한다. 증량 폭은 휠(`Wheel.tsx`의 `StepWheels`)을 굴려 고르고 `MIN_WEIGHT_STEP`(0.5) 이상만 저장한다. 세트의 계획값은 예전 기록에 없으므로 항상 없는 경우를 처리한다. 예전 기록에는 지금은 쓰지 않는 `plan`(세션 목표 RPE, 블록·주차·운동일 이름)이 남아 있을 수 있는데 읽지 않는다.
+
+세트에는 목표 RPE(`plannedRpe`)와 수행 RPE(`rpe`)가 따로 있다. `overloadSuggestion`은 지난번 세트가 실패 없이 계획 횟수를 채우고 수행 RPE가 목표 RPE 이하였을 때만 올리고, 아니면 같은 무게와 그 까닭(`reason`)을 낸다. 목표가 있는데 수행 RPE를 적지 않은 세트도 올리지 않는다. 추정 1RM은 수행 RPE로만 계산한다.
+
+`src/lib/program.ts`는 프로그램(운동 묶음, `Program`)의 순수 함수 모음이다(테스트는 `tests/program.test.ts`). 프로그램이 정하는 것은 운동, 세트 수, 세트 유형, 목표 횟수, 목표 RPE, 선택으로 운동별 증량 폭이다. 프로그램의 무게는 그 운동의 기록이 없을 때만 쓰는 시작값이고, 기록이 있으면 `planFromProgram`이 운동마다 마지막 기록(`lastEntry`)에 `overloadSuggestion`을 적용한 무게를 미리 채운다. 증량 폭은 프로그램의 운동별 값(`ProgramItem.weightStep`, 0이면 올리지 않음)이 먼저고 없으면 설정의 기본 증량 폭이다(`plan.ts`의 `stepFor`). 운동 전 화면에서 프로그램을 여러 개 골라 합쳐 시작할 수 있고(`planFromPrograms`, 겹치는 운동은 한 번만), 기록에는 `programIds`와 운동마다 `programId`가 남는다. 운동 후 화면에서 반영하기로 한 프로그램 변경(`programChanges`)을 `finishSession`이 저장한다. 프로그램은 설정과 별도 키(`programs`)에 저장하고 백업에도 들어간다. 이 필드들은 예전 기록과 백업에는 없다. 프로그램을 "루틴"이라 부르고 그 루틴을 차례로 도는 순서를 "프로그램"이라 부르던 때가 있어서, 저장소와 백업을 읽을 때 `readPrograms`가 모양이 맞는 것만 고르고 예전 `routines` 키의 값을 이어받는다.
 
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.
 
-무게와 횟수, 휴식 시간은 `src/components/Wheel.tsx`의 휠을 굴려 고른다(`ScrollView`로 만들어 웹에서도 굴러간다). 굴림이 멈추면 가까운 칸으로 끌어당기고 숫자가 한 번 튀며 자리 잡는다(웹에는 칸에 맞춰 멈추는 기능이 없어 이 동작이 그 역할도 한다). 값과 칸 번호를 바꾸는 순수 함수는 `src/lib/wheel.ts`에 있다(테스트는 `tests/wheel.test.ts`). 휠의 칸마다 `무게 105`, `휴식 시간 분 3` 같은 `accessibilityLabel`이 붙어 있어 브라우저 자동화에서는 칸을 눌러 고를 수 있다.
+무게와 횟수, 휴식 시간은 `src/components/Wheel.tsx`의 휠을 굴려 고른다(`ScrollView`로 만들어 웹에서도 굴러간다). 굴림이 멈추면 가까운 칸으로 끌어당기고 숫자가 한 번 튀며 자리 잡는다(웹에는 칸에 맞춰 멈추는 기능이 없어 이 동작이 그 역할도 한다). 값과 칸 번호를 바꾸는 순수 함수는 `src/lib/wheel.ts`에 있다(테스트는 `tests/wheel.test.ts`). 무게 휠은 정수 부분을 백·십·일의 자리마다 따로 굴린다(`splitDigits`, `withDigit`). 휠의 칸마다 `무게 십의 자리 2`, `휴식 시간 분 3` 같은 `accessibilityLabel`이 붙어 있어 브라우저 자동화에서는 칸을 눌러 고를 수 있다.
 
 운동 시간은 `src/lib/duration.ts`의 `sessionDurationSec`으로 구한다(테스트는 `tests/duration.test.ts`). 운동 중 화면의 일시 중지 버튼이 `Session.pausedAt`에 멈춘 시각을 적고, 다시 시작하면 멈춰 있던 시간을 `Session.pausedMs`에 더한다. 운동 시간은 끝난 시각에서 시작 시각과 `pausedMs`를 뺀 값이므로 화면에서 `endedAt - startedAt`을 직접 계산하지 않는다. 일시 중지하면 흐르던 휴식 타이머도 끝난다. 기록 수정 화면에서 운동 시간을 고치면 `withDuration`이 `endedAt`을 옮긴다.
 

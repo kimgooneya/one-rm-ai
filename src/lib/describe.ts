@@ -1,6 +1,6 @@
 import { EQUIPMENT } from '../data/exercises';
 import { fmtDuration, fmtNum } from './format';
-import { isOffPlan } from './plan';
+import { isOffPlan, isOverTargetRpe } from './plan';
 import type { ExerciseEntry, Session, SetEntry, Unit } from '../types';
 
 /**
@@ -13,7 +13,7 @@ export function setSummary(s: SetEntry, unit: Unit): string {
   return `${fmtNum(s.weight)}${unit} × ${s.reps ?? '-'}`;
 }
 
-/** 세트 아래에 붙는 보조 문구: 휴식, 템포, 실패, 통증, 메모, 계획과 다르게 수행한 경우의 계획값 */
+/** 세트 아래에 붙는 보조 문구: 휴식, 템포, 실패, 통증, 메모, 계획과 다르게 수행한 경우의 계획값, 목표 RPE */
 export function setDetails(s: SetEntry, unit: Unit): string[] {
   const out: string[] = [];
   if (s.restSec != null) out.push(`휴식 ${fmtDuration(s.restSec)}`);
@@ -22,6 +22,8 @@ export function setDetails(s: SetEntry, unit: Unit): string[] {
   if (s.pain) out.push(`통증: ${s.pain}`);
   if (s.note) out.push(s.note);
   if (isOffPlan(s)) out.push(`계획 ${fmtNum(s.plannedWeight ?? s.weight)}${unit} × ${s.plannedReps ?? s.reps}`);
+  // 수행 RPE를 적기 전에는 RPE 칸에 목표가 보이므로 여기에는 적은 뒤에만 쓴다
+  if (s.plannedRpe != null && s.rpe != null) out.push(`목표 RPE ${s.plannedRpe}${isOverTargetRpe(s) ? ' 초과' : ''}`);
   return out;
 }
 

@@ -55,6 +55,13 @@ test('setDetails는 계획과 다르게 수행한 세트에만 계획값을 붙�
   assert.deepEqual(setDetails(set({ done: false, reps: 4, plannedReps: 5 }), 'kg'), []);
 });
 
+test('setDetails는 수행 RPE를 적은 세트에 목표 RPE를 붙이고, 넘었으면 초과라고 적는다', () => {
+  assert.deepEqual(setDetails(set({ plannedRpe: 8 }), 'kg'), ['목표 RPE 8']);
+  assert.deepEqual(setDetails(set({ plannedRpe: 8, rpe: 9 }), 'kg'), ['목표 RPE 8 초과']);
+  // 수행 RPE를 적기 전에는 RPE 칸에 목표가 보이므로 붙이지 않는다
+  assert.deepEqual(setDetails(set({ plannedRpe: 8, rpe: null }), 'kg'), []);
+});
+
 test('entryTags는 변형 뒤에 사용한 장비를 정해진 순서로 붙인다', () => {
   assert.equal(entryTags(entry()), '');
   assert.equal(

@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Chip, Icon, Num, Sheet, Title, UnitInput, confirm, notify, s } from '../components/ui';
-import { DurationWheels } from '../components/Wheel';
+import { Chip, Icon, Num, Sheet, Title, confirm, notify, s } from '../components/ui';
+import { DurationWheels, StepWheels } from '../components/Wheel';
 import { exportBackup, pickBackup } from '../lib/backup';
 import { fmtDuration, fmtNum } from '../lib/format';
-import { MIN_WEIGHT_STEP, isValidWeightStep, weightStepFor } from '../lib/plan';
+import { weightStepFor } from '../lib/plan';
 import { latestBody } from '../lib/profile';
 import { withDefaultRestTarget } from '../lib/rest';
 import { useStore } from '../store';
@@ -21,16 +21,10 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
   const { settings, setSettings, sessions, buildBackup, restoreBackup, active } = useStore();
   const [busy, setBusy] = useState(false);
   const bodyWeight = latestBody(settings.bodyLog, 'weight');
-  // 적는 중인 증량 폭. 쓸 수 있는 값일 때만 저장한다
-  const [stepDraft, setStepDraft] = useState<number | null>(weightStepFor(settings));
   const [sheet, setSheet] = useState<'step' | 'rest' | null>(null);
   const step = weightStepFor(settings);
 
-  const closeSheet = () => {
-    // 쓸 수 없는 값을 적다 닫았으면 저장된 값으로 되돌린다
-    setStepDraft(weightStepFor(settings));
-    setSheet(null);
-  };
+  const closeSheet = () => setSheet(null);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -78,15 +72,13 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
               active={settings.unit === u}
               onPress={() => {
                 if (u === settings.unit) return;
-                const next = { ...settings, unit: u, weightStep: undefined };
-                setSettings(next);
-                setStepDraft(weightStepFor(next));
+                setSettings({ ...settings, unit: u, weightStep: undefined });
               }}
             />
           ))}
         </View>
       </Row>
-      <Row label="증량 폭" onPress={() => setSheet('step')}>
+      <Row label="기본 증량 폭" onPress={() => setSheet('step')}>
         <Text style={s.sub}>
           <Num style={st.value}>{fmtNum(step, 2)}</Num> {settings.unit}
         </Text>
@@ -120,25 +112,18 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
         {active ? ' 가져오기는 진행 중인 운동을 끝낸 뒤에 할 수 있습니다.' : ''}
       </Text>
 
-      <Sheet visible={sheet === 'step'} onClose={closeSheet} title="증량 폭">
-        <UnitInput
+      <Sheet visible={sheet === 'step'} onClose={closeSheet} title="기본 증량 폭">
+        <StepWheels
           key={settings.unit}
-          label="증량 폭"
+          label="기본 증량 폭"
           unit={settings.unit}
-          value={stepDraft}
-          onChange={(v) => {
-            setStepDraft(v);
-            if (isValidWeightStep(v)) setSettings({ ...settings, weightStep: v });
-          }}
+          value={step}
+          onChange={(v) => setSettings({ ...settings, weightStep: v })}
         />
-        <Text style={[s.hint, { marginTop: 10 }, !isValidWeightStep(stepDraft) && { color: c.warn }]}>
-          {isValidWeightStep(stepDraft)
-            ? `${MIN_WEIGHT_STEP}${settings.unit}부터 직접 적을 수 있습니다.`
-            : `${MIN_WEIGHT_STEP}${settings.unit} 이상으로 적어 주세요. 지금은 ${fmtNum(step, 2)}${settings.unit}을 씁니다.`}
-        </Text>
         <Text style={st.about}>
-          운동 중 다음에 할 세트 아래에 지난번 무게에 이만큼 더한 추천 무게가 나옵니다. 지난번 그 세트를 실패 없이 계획한
-          횟수만큼 했을 때만 올리고, 아니면 같은 무게를 추천합니다.
+          프로그램에서 따로 정하지 않은 운동은 이 증량 폭을 씁니다. 지난번 그 세트를 실패 없이 계획한 횟수만큼 하고 목표 RPE를
+          넘지 않았을 때만 지난번 무게에 이만큼 더하고, 아니면 같은 무게로 갑니다. 프로그램으로 시작하면 이 무게가 미리 채워지고,
+          그 밖에는 다음에 할 세트 아래에 추천 무게로 나옵니다.
         </Text>
       </Sheet>
 

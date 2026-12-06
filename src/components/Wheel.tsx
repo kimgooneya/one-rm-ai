@@ -1,7 +1,8 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Animated, NativeScrollEvent, NativeSyntheticEvent, Pressable, Text, View } from 'react-native';
+import { MIN_WEIGHT_STEP } from '../lib/plan';
 import { REST_MAX, REST_MIN } from '../lib/rest';
-import { REPS_MAX, SECOND_STEP, WEIGHT_FRACTIONS, WEIGHT_WHOLE_MAX, joinDuration, joinWeight, splitDuration, splitWeight } from '../lib/wheel';
+import { REPS_MAX, SECOND_STEP, WEIGHT_FRACTIONS, joinDuration, joinWeight, splitDigits, splitDuration, splitWeight, withDigit } from '../lib/wheel';
 import { c, r, themed } from '../theme';
 import { Num, haptic } from './ui';
 
@@ -163,21 +164,27 @@ export function WheelGroup(props: { rows: number; children: React.ReactNode }) {
   );
 }
 
-/** 무게를 고르는 휠: 정수 칸, 소수 칸, 단위 */
+const DIGIT_PLACES = ['백', '십', '일'];
+
+/** 무게를 고르는 휠: 백·십·일의 자리를 따로 굴리는 칸 셋, 소수 칸, 단위 */
 export function WeightWheels(props: { label: string; value: number; onChange: (v: number) => void; unit: string }) {
   const { whole, frac } = splitWeight(props.value);
+  const digits = splitDigits(whole);
   return (
     <WheelGroup rows={5}>
-      <Wheel
-        label={props.label}
-        rows={5}
-        width={92}
-        align="right"
-        count={WEIGHT_WHOLE_MAX + 1}
-        index={whole}
-        onIndex={(i) => props.onChange(joinWeight(i, frac))}
-        format={String}
-      />
+      {DIGIT_PLACES.map((place, k) => (
+        <Wheel
+          key={place}
+          label={`${props.label} ${place}의 자리`}
+          rows={5}
+          width={48}
+          align="center"
+          count={10}
+          index={digits[k]}
+          onIndex={(i) => props.onChange(joinWeight(withDigit(whole, k, i), frac))}
+          format={String}
+        />
+      ))}
       <Wheel
         label={`${props.label} 소수`}
         rows={5}
@@ -186,6 +193,59 @@ export function WeightWheels(props: { label: string; value: number; onChange: (v
         count={WEIGHT_FRACTIONS.length}
         index={frac}
         onIndex={(i) => props.onChange(joinWeight(whole, i))}
+        format={(i) => `.${String(WEIGHT_FRACTIONS[i]).slice(2) || '0'}`}
+      />
+      <Text style={st.unit}>{props.unit}</Text>
+    </WheelGroup>
+  );
+}
+
+/** 증량 폭 휠의 정수 칸은 0부터 이 값까지 */
+const STEP_WHOLE_MAX = 50;
+
+/**
+ * 증량 폭을 고르는 휠: 정수 칸, 소수 칸, 단위. 휴식 시간 휠처럼 멈추고 잠시 뒤에 onChange를 한 번 부른다.
+ * 쓸 수 없는 값(가장 작은 증량 폭보다 작은 값)에 멈추면 가장 작은 증량 폭으로 되돌린다.
+ * allowZero면 0("올리지 않음")에도 멈출 수 있다.
+ */
+export function StepWheels(props: { label: string; value: number; onChange: (v: number) => void; unit: string; allowZero?: boolean }) {
+  const [draft, setDraft] = useState(props.value);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onChange = useRef(props.onChange);
+  onChange.current = props.onChange;
+  useEffect(() => setDraft(props.value), [props.value]);
+  useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+
+  const clamp = (v: number) => (v >= MIN_WEIGHT_STEP || (props.allowZero && v === 0) ? v : MIN_WEIGHT_STEP);
+  const { whole, frac } = splitWeight(Math.min(draft, STEP_WHOLE_MAX + 0.75));
+  const set = (next: number) => {
+    setDraft(next);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      setDraft(clamp(next));
+      if (clamp(next) !== props.value) onChange.current(clamp(next));
+    }, 350);
+  };
+  return (
+    <WheelGroup rows={3}>
+      <Wheel
+        label={props.label}
+        rows={3}
+        width={64}
+        align="right"
+        count={STEP_WHOLE_MAX + 1}
+        index={whole}
+        onIndex={(i) => set(joinWeight(i, frac))}
+        format={String}
+      />
+      <Wheel
+        label={`${props.label} 소수`}
+        rows={3}
+        width={64}
+        align="left"
+        count={WEIGHT_FRACTIONS.length}
+        index={frac}
+        onIndex={(i) => set(joinWeight(whole, i))}
         format={(i) => `.${String(WEIGHT_FRACTIONS[i]).slice(2) || '0'}`}
       />
       <Text style={st.unit}>{props.unit}</Text>

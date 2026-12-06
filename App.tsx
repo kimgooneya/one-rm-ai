@@ -10,6 +10,8 @@ import { FinishScreen } from './src/screens/FinishScreen';
 import { HistoryScreen, HistoryView } from './src/screens/HistoryScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { ProfileScreen } from './src/screens/ProfileScreen';
+import { ProgramsScreen } from './src/screens/ProgramsScreen';
+import { ProgramEditScreen } from './src/screens/ProgramEditScreen';
 import { SessionEditScreen } from './src/screens/SessionEditScreen';
 import { SessionScreen } from './src/screens/SessionScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
@@ -26,7 +28,7 @@ import { StoreProvider, useStore } from './src/store';
 import { ThemeName, applyTheme, c, themed } from './src/theme';
 import type { Session } from './src/types';
 
-type Tab = 'home' | 'history' | 'stats' | 'settings';
+type Tab = 'home' | 'programs' | 'history' | 'stats' | 'settings';
 type Route =
   | { name: 'tabs' }
   | { name: 'checkin' }
@@ -34,10 +36,12 @@ type Route =
   | { name: 'finish' }
   | { name: 'session'; id: string }
   | { name: 'edit'; id: string }
-  | { name: 'profile' };
+  | { name: 'profile' }
+  | { name: 'program'; id: string | null };
 
 const TABS: [Tab, string, IconName][] = [
   ['home', '홈', 'home'],
+  ['programs', '프로그램', 'barbell'],
   ['history', '기록', 'calendar'],
   ['stats', '통계', 'stats-chart'],
   ['settings', '설정', 'settings-sharp'],
@@ -67,14 +71,14 @@ function Root() {
   // 기록 상세를 보고 돌아왔을 때 보던 달이 그대로 있도록 여기서 들고 있는다. null이면 이번 달
   const [historyView, setHistoryView] = useState<HistoryView | null>(null);
   const toTabs = () => setRoute({ name: 'tabs' });
-  // 기록 수정 화면의 나가기 동작. 고친 내용이 있으면 버릴지 묻는 것까지 그 화면이 정한다
+  // 기록 수정 화면과 프로그램 수정 화면의 나가기 동작. 고친 내용이 있으면 버릴지 묻는 것까지 그 화면이 정한다
   const editBack = useRef<(() => void) | null>(null);
 
   // 안드로이드 뒤로 가기 버튼
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       if (route.name === 'finish') setRoute({ name: 'workout' });
-      else if (route.name === 'edit') editBack.current?.();
+      else if (route.name === 'edit' || route.name === 'program') editBack.current?.();
       else if (route.name !== 'tabs') toTabs();
       else if (tab !== 'home') setTab('home');
       else return false;
@@ -121,11 +125,31 @@ function Root() {
   } else if (route.name === 'finish' && active) {
     body = <FinishScreen onSaved={openSession} onBack={() => setRoute({ name: 'workout' })} />;
   } else if (route.name === 'session') {
-    body = <SessionScreen id={route.id} onBack={toTabs} onEdit={() => setRoute({ name: 'edit', id: route.id })} />;
+    body = (
+      <SessionScreen
+        id={route.id}
+        onBack={toTabs}
+        onEdit={() => setRoute({ name: 'edit', id: route.id })}
+        onOpenProgram={(id) => setRoute({ name: 'program', id })}
+      />
+    );
   } else if (route.name === 'edit') {
     body = <SessionEditScreen id={route.id} onDone={() => openSession(route.id)} backRef={editBack} />;
   } else if (route.name === 'profile') {
     body = <ProfileScreen onBack={toTabs} />;
+  } else if (route.name === 'program') {
+    // 기록 상세에서 열었어도 끝나면 프로그램 탭으로 간다. 만든 프로그램이 거기 있다
+    body = (
+      <ProgramEditScreen
+        key={route.id ?? 'new'}
+        id={route.id}
+        onDone={() => {
+          setTab('programs');
+          toTabs();
+        }}
+        backRef={editBack}
+      />
+    );
   } else {
     body = (
       <View style={st.fill}>
@@ -137,6 +161,7 @@ function Root() {
               onOpenSession={openSession}
             />
           )}
+          {tab === 'programs' && <ProgramsScreen onOpenProgram={(id) => setRoute({ name: 'program', id })} />}
           {tab === 'history' && <HistoryScreen view={historyView} onViewChange={setHistoryView} onOpenSession={openSession} />}
           {tab === 'stats' && <StatsScreen />}
           {tab === 'settings' && <SettingsScreen onOpenProfile={() => setRoute({ name: 'profile' })} />}
