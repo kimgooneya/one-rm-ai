@@ -12,7 +12,7 @@ import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../li
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { modeOf } from '../lib/mode';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { HOLD_REASON_LABEL, entryProgress, overloadSuggestion, stepFor } from '../lib/plan';
+import { HOLD_REASON_LABEL, entryProgress, nextWeight, stepFor } from '../lib/plan';
 import { restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
 import { newEntry, newSet, useStore } from '../store';
@@ -320,9 +320,12 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                 // 올리지 않는 까닭이 있으면 세트 아래에 적는다
                 let hold: string | undefined;
                 if (set.id === nextSetId && set.type !== 'warmup') {
-                  const byLast = overloadSuggestion(prev?.entry.sets[i], step);
-                  if (byLast) suggestions.push({ label: byLast.raised ? `지난번 +${fmtNum(step, 2)}` : '지난번 그대로', weight: byLast.weight });
-                  if (byLast?.reason) hold = `${HOLD_REASON_LABEL[byLast.reason]} → 같은 무게`;
+                  const byLast = nextWeight(prev?.entry.sets[i], step, { reps: set.plannedReps, rpe: set.plannedRpe }, mode.bodyweight);
+                  if (byLast) {
+                    const label = byLast.converted ? '오늘 목표에 맞춤' : byLast.raised ? `지난번 +${fmtNum(step, 2)}` : '지난번 그대로';
+                    suggestions.push({ label, weight: byLast.weight });
+                  }
+                  if (byLast?.reason) hold = `${HOLD_REASON_LABEL[byLast.reason]} → ${byLast.converted ? '올리지 않음' : '같은 무게'}`;
                 }
                 return (
                   <SetRow

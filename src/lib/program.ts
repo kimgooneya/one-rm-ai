@@ -1,6 +1,6 @@
 import { lastEntry } from './calc';
 import { newId } from './format';
-import { overloadSuggestion, stepFor } from './plan';
+import { nextWeight, stepFor } from './plan';
 import type { ExerciseEntry, Program, ProgramItem, ProgramSet, Session, SetEntry, SetType, Settings } from '../types';
 
 /**
@@ -35,30 +35,43 @@ function entrySet(rs: ProgramSet, weight: number | null): SetEntry {
 /**
  * 프로그램의 i번째 세트에 오늘 넣을 무게.
  * 지난 기록의 같은 순서 세트를 보고, 그 자리에 본운동 세트가 없으면(세트 수가 늘었을 때) 지난번 마지막 본운동 세트를 본다.
+ * 목표 횟수나 목표 RPE가 지난번과 다르면 무게를 환산한다(nextWeight).
  * 워밍업 세트는 올리지 않고 지난번 무게를 그대로 쓴다.
  */
-export function carriedWeight(rs: ProgramSet, prev: SetEntry[] | undefined, i: number, step: number): number | null {
+export function carriedWeight(
+  rs: ProgramSet,
+  prev: SetEntry[] | undefined,
+  i: number,
+  step: number,
+  bodyweight = false,
+): number | null {
   const same = prev?.[i];
   if (rs.type === 'warmup') return (same?.type === 'warmup' && same.done ? same.weight : null) ?? rs.weight;
   const work = (prev ?? []).filter((s) => s.done && s.type !== 'warmup');
   const base = same && same.done && same.type !== 'warmup' ? same : work[work.length - 1];
-  return overloadSuggestion(base, step)?.weight ?? rs.weight;
+  return nextWeight(base, step, { reps: rs.reps, rpe: rs.targetRpe }, bodyweight)?.weight ?? rs.weight;
 }
 
-/** 프로그램 하나를 오늘의 계획으로 바꾼다. sessions는 저장된 기록 전체 */
-export function planFromProgram(program: Program, sessions: Session[], settings: Settings): ExerciseEntry[] {
+/** 프로그램 하나를 오늘의 계획으로 바꾼다. sessions는 저장된 기록 전체, isBodyweight는 맨몸 운동인지 */
+export function planFromProgram(
+  program: Program,
+  sessions: Session[],
+  settings: Settings,
+  isBodyweight: (exerciseId: string) => boolean,
+): ExerciseEntry[] {
   return program.items
     .filter((item) => item.sets.length > 0)
     .map((item) => {
       const prev = lastEntry(sessions, item.exerciseId)?.entry;
       const step = stepFor(item, settings);
+      const bodyweight = isBodyweight(item.exerciseId);
       const entry: ExerciseEntry = {
         id: newId(),
         exerciseId: item.exerciseId,
         variation: item.variation,
         equipment: { ...(prev?.equipment ?? NO_EQUIPMENT) },
         note: '',
-        sets: item.sets.map((rs, i) => entrySet(rs, carriedWeight(rs, prev?.sets, i, step))),
+        sets: item.sets.map((rs, i) => entrySet(rs, carriedWeight(rs, prev?.sets, i, step, bodyweight))),
         programId: program.id,
       };
       if (item.weightStep != null) entry.weightStep = item.weightStep;
@@ -67,11 +80,16 @@ export function planFromProgram(program: Program, sessions: Session[], settings:
 }
 
 /** 프로그램 여러 개를 합쳐 오늘의 계획으로 만든다. 같은 운동이 겹치면 먼저 나온 것만 넣는다 */
-export function planFromPrograms(programs: Program[], sessions: Session[], settings: Settings): ExerciseEntry[] {
+export function planFromPrograms(
+  programs: Program[],
+  sessions: Session[],
+  settings: Settings,
+  isBodyweight: (exerciseId: string) => boolean,
+): ExerciseEntry[] {
   const seen = new Set<string>();
   const out: ExerciseEntry[] = [];
   for (const program of programs) {
-    for (const entry of planFromProgram(program, sessions, settings)) {
+    for (const entry of planFromProgram(program, sessions, settings, isBodyweight)) {
       if (seen.has(entry.exerciseId)) continue;
       seen.add(entry.exerciseId);
       out.push(entry);

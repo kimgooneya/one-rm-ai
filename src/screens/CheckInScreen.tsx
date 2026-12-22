@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Button, Chip, Icon, IconButton, Label, Num, NumInput, Scale, SectionTitle, Title, s } from '../components/ui';
 import { sessionExerciseNames } from '../lib/describe';
 import { fmtDate, fmtMonthDay, fmtWeekday } from '../lib/format';
+import { modeOf } from '../lib/mode';
 import { isSameWeekdayLastWeek, planFromSession } from '../lib/plan';
 import { planFromPrograms } from '../lib/program';
 import { useStore } from '../store';
@@ -14,7 +15,7 @@ const ONE_TO_FIVE = [1, 2, 3, 4, 5];
 const RECENT = 4;
 
 export function CheckInScreen(props: { onStarted: () => void; onCancel: () => void }) {
-  const { sessions, startSession, exerciseName, programs, settings } = useStore();
+  const { sessions, startSession, exerciseName, exerciseById, programs, settings } = useStore();
   const [now] = useState(Date.now());
   const [pre, setPre] = useState<PreCheck>({
     sleepHours: null,
@@ -31,7 +32,7 @@ export function CheckInScreen(props: { onStarted: () => void; onCancel: () => vo
   // 오늘 할 프로그램. 여러 개를 고르면 함께 한다
   const [picked, setPicked] = useState<string[]>([]);
   const chosen = programs.filter((p) => picked.includes(p.id));
-  const plan = chosen.length ? planFromPrograms(chosen, sessions, settings) : null;
+  const plan = chosen.length ? planFromPrograms(chosen, sessions, settings, (id) => modeOf(exerciseById(id)).bodyweight) : null;
 
   // 프로그램과 지난 운동은 함께 고르지 않는다
   const pickSource = (id: string) => {
