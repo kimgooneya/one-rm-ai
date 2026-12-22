@@ -1,3 +1,4 @@
+import { rpeRatio } from './calc';
 import { newId } from './format';
 import type { ExerciseEntry, Session, SetEntry, Settings, Unit } from '../types';
 
@@ -138,4 +139,38 @@ export function overloadSuggestion(
             : null;
   if (reason) return { weight: prev.weight, raised: false, reason };
   return { weight: prev.weight + step, raised: step > 0 };
+}
+
+/** 오늘 세트의 목표. 정하지 않은 항목은 null */
+export interface SetTarget {
+  reps: number | null | undefined;
+  rpe: number | null | undefined;
+}
+
+/**
+ * 오늘 목표(횟수, RPE)까지 본 다음 무게. 목표가 지난번과 같으면 overloadSuggestion 그대로다.
+ * 다르면 그 무게를 RPE 표의 비율로 환산하고 증량 폭 단위로 반올림한다(converted).
+ * 지난번 조건을 채웠으면 지난번 목표를, 못 채웠으면 실제 수행값을 기준으로 환산한다.
+ * 맨몸 운동(무게가 더한 무게뿐이다)과 표에 없는 횟수(12회 초과, 시간 기준)는 환산하지 않는다.
+ */
+export function nextWeight(
+  prev: SetEntry | undefined,
+  step: number,
+  target: SetTarget,
+  bodyweight: boolean,
+): { weight: number; raised: boolean; reason?: HoldReason; converted?: boolean } | null {
+  const base = overloadSuggestion(prev, step);
+  if (!prev || !base || bodyweight) return base;
+  const repsDiffer = target.reps != null && target.reps !== (prev.plannedReps ?? prev.reps);
+  const rpeDiffer = target.rpe != null && prev.plannedRpe != null && target.rpe !== prev.plannedRpe;
+  if (!repsDiffer && !rpeDiffer) return base;
+
+  const missed = base.reason != null && base.reason !== 'norpe';
+  const fromReps = missed ? prev.reps : (prev.plannedReps ?? prev.reps);
+  const fromRpe = (missed ? (prev.rpe ?? prev.plannedRpe) : (prev.plannedRpe ?? prev.rpe)) ?? null;
+  const from = rpeRatio(fromReps, fromRpe);
+  const to = rpeRatio(target.reps ?? fromReps, target.rpe ?? fromRpe);
+  if (from == null || to == null) return base;
+  const unit = step > 0 ? step : MIN_WEIGHT_STEP;
+  return { ...base, weight: Math.max(unit, Math.round((base.weight * to) / from / unit) * unit), converted: true };
 }

@@ -14,6 +14,7 @@ import {
 import type { ExerciseEntry, Program, ProgramSet, Session, SetEntry, Settings } from '../src/types';
 
 const settings: Settings = { unit: 'kg', restTargetSec: 180 };
+const notBodyweight = () => false;
 
 function rs(patch: Partial<ProgramSet> = {}): ProgramSet {
   return { type: 'work', reps: 5, weight: 60, targetRpe: 8, ...patch };
@@ -81,7 +82,7 @@ const arms: Program = {
 const name = (id: string) => id;
 
 test('기록이 없는 운동은 프로그램에 적어 둔 무게로 시작한다', () => {
-  const plan = planFromProgram(upper, [], settings);
+  const plan = planFromProgram(upper, [], settings, notBodyweight);
   assert.deepEqual(plan.map((x) => x.exerciseId), ['bench', 'row']);
   assert.deepEqual(plan[0].sets.map((s) => s.weight), [40, 60, 60]);
   assert.equal(plan[0].variation, '정지');
@@ -100,7 +101,7 @@ test('지난 기록에서 무게를 이어받고, 조건을 채운 세트만 올
     entry('bench', [done({ type: 'warmup', weight: 50, plannedRpe: null }), done({ weight: 100 }), done({ weight: 100, rpe: 9 })]),
     entry('row', [done({ weight: 70, reps: 8, plannedReps: 8 })]),
   ]);
-  const plan = planFromProgram(upper, [last], settings);
+  const plan = planFromProgram(upper, [last], settings, notBodyweight);
   // 워밍업은 그대로, 조건을 채운 세트는 +2.5, 목표 RPE를 넘은 세트는 그대로
   assert.deepEqual(plan[0].sets.map((s) => s.weight), [50, 102.5, 100]);
   assert.deepEqual(plan[0].sets.map((s) => s.plannedWeight), [50, 102.5, 100]);
@@ -122,7 +123,7 @@ test('프로그램의 세트가 지난 기록보다 많으면 지난번 마지�
 });
 
 test('프로그램을 합칠 때 겹치는 운동은 한 번만 넣는다', () => {
-  const plan = planFromPrograms([upper, arms], [], settings);
+  const plan = planFromPrograms([upper, arms], [], settings, notBodyweight);
   assert.deepEqual(plan.map((x) => [x.exerciseId, x.programId]), [
     ['bench', 'upper'],
     ['row', 'upper'],
@@ -144,7 +145,7 @@ test('기록으로 프로그램을 만들면 횟수는 계획값, 무게는 수�
 });
 
 test('프로그램 그대로 수행했으면 달라진 점이 없다', () => {
-  const plan = planFromPrograms([upper, arms], [], settings);
+  const plan = planFromPrograms([upper, arms], [], settings, notBodyweight);
   // 무게를 바꾸고 일부만 완료해도 구성은 같다
   plan[0].sets[1] = { ...plan[0].sets[1], weight: 80, reps: 3, rpe: 9, done: true };
   const ses = session(plan);
@@ -154,7 +155,7 @@ test('프로그램 그대로 수행했으면 달라진 점이 없다', () => {
 });
 
 test('운동 중에 지운 운동, 더한 운동, 바뀐 세트 구성을 찾는다', () => {
-  const plan = planFromPrograms([upper, arms], [], settings);
+  const plan = planFromPrograms([upper, arms], [], settings, notBodyweight);
   const bench = { ...plan[0], sets: [...plan[0].sets, done({ plannedReps: undefined, plannedRpe: undefined, reps: 12, weight: 50 })] };
   const added = entry('dip', [done({ plannedReps: undefined, plannedRpe: 9, reps: 10, weight: 0 })]);
   // row를 지우고, bench 뒤에 dip을 더했다
@@ -169,7 +170,7 @@ test('운동 중에 지운 운동, 더한 운동, 바뀐 세트 구성을 찾는
 });
 
 test('목표 RPE만 바꿔도 세트 구성 변경으로 본다', () => {
-  const plan = planFromProgram(arms, [], settings);
+  const plan = planFromProgram(arms, [], settings, notBodyweight);
   plan[0].sets[0] = { ...plan[0].sets[0], plannedRpe: 9 };
   const ch = programChanges(arms, session(plan), name)!;
   assert.deepEqual(ch.notes, ['curl 세트 구성 변경']);
@@ -177,7 +178,7 @@ test('목표 RPE만 바꿔도 세트 구성 변경으로 본다', () => {
 });
 
 test('프로그램의 운동을 모두 지워도 시작할 때 불러온 프로그램으로 남는다', () => {
-  const plan = planFromPrograms([upper, arms], [], settings);
+  const plan = planFromPrograms([upper, arms], [], settings, notBodyweight);
   const ses = { ...session(plan.filter((x) => x.programId !== 'arms')), programIds: ['upper', 'arms'] };
   assert.deepEqual(sessionProgramIds(ses), ['upper', 'arms']);
   assert.deepEqual(programChanges(arms, ses, name)!.notes, ['curl 빠짐']);
@@ -187,7 +188,7 @@ test('프로그램의 운동을 모두 지워도 시작할 때 불러온 프로�
 
 test('시간 기준 운동의 목표 시간은 프로그램과 오늘 계획을 오가도 남는다', () => {
   const plank: Program = { id: 'core', name: '코어', items: [{ exerciseId: 'plank', variation: '', sets: [rs({ reps: null, weight: null, holdSec: 45 })] }] };
-  const [planned] = planFromProgram(plank, [], settings);
+  const [planned] = planFromProgram(plank, [], settings, notBodyweight);
   assert.equal(planned.sets[0].holdSec, 45);
   assert.equal(planned.sets[0].plannedHoldSec, 45);
   assert.deepEqual(programFromEntries('core', '코어', programDraft(plank)), plank);
@@ -208,4 +209,30 @@ test('종류별로 더하는 세트는 워밍업, 본 세트, 백오프 순서�
   assert.equal(setInsertIndex([], 'warmup'), 0);
   assert.equal(setInsertIndex([{ type: 'warmup' }], 'warmup'), 1);
   assert.equal(setInsertIndex([{ type: 'backoff' }], 'work'), 0);
+});
+
+test('목표 횟수나 목표 RPE가 지난번과 다르면 무게를 환산한다', () => {
+  const heavy = [done({ weight: 100 })]; // 100kg 5회, 목표·수행 RPE 8
+  const at = (r: Partial<ProgramSet>, prev: SetEntry[], step = 2.5) => carriedWeight(rs(r), prev, 0, step);
+  // 목표가 같으면 그대로 증량 폭만 더한다
+  assert.equal(at({}, heavy), 102.5);
+  // 5회 → 10회: 102.5 × 68.0 / 81.1 = 85.9
+  assert.equal(at({ reps: 10 }, heavy), 85);
+  // 10회 → 3회 RPE 9: 82.5 × 89.2 / 68.0 = 108.2
+  assert.equal(at({ reps: 3, targetRpe: 9 }, [done({ weight: 80, reps: 10, plannedReps: 10 })]), 107.5);
+  // 목표 RPE만 8 → 7: 102.5 × 78.6 / 81.1 = 99.3
+  assert.equal(at({ targetRpe: 7 }, heavy), 100);
+  // 목표 RPE를 넘었으면 올리지 않고 수행값(5회 RPE 9)으로 환산한다: 100 × 68.0 / 83.7 = 81.2
+  assert.equal(at({ reps: 10 }, [done({ weight: 100, rpe: 9 })]), 80);
+  // 증량 폭이 0이면 0.5 단위로 맞춘다: 100 × 68.0 / 81.1 = 83.8
+  assert.equal(at({ reps: 10 }, heavy, 0), 84);
+});
+
+test('표에 없는 횟수와 맨몸 운동은 환산하지 않는다', () => {
+  assert.equal(carriedWeight(rs({ reps: 15 }), [done()], 0, 2.5), 102.5);
+  assert.equal(carriedWeight(rs({ reps: 10 }), [done({ weight: 10 })], 0, 2.5, true), 12.5);
+  // 운동 전 화면이 넘긴 맨몸 여부를 쓴다
+  const last = session([entry('curl', [done({ weight: 20 })])]);
+  assert.equal(planFromProgram(arms, [last], settings, () => true)[0].sets[0].weight, 22.5);
+  assert.equal(planFromProgram(arms, [last], settings, () => false)[0].sets[0].weight, 20);
 });
