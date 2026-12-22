@@ -41,7 +41,10 @@
           ]
         }
       ],
-      "expo-widgets"
+      "expo-widgets",
+      "expo-asset",
+      "expo-sharing",
+      "expo-status-bar"
     ]
   }
 }
