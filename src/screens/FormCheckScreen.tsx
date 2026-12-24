@@ -1,10 +1,10 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { VideoView, useVideoPlayer } from 'expo-video';
-import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AppState, Pressable, ScrollView, Share, Text, View, useWindowDimensions } from 'react-native';
 import Svg, { Circle, Line, Polyline } from 'react-native-svg';
-import { Button, IconButton, Num, SectionTitle, Stat, Title, UnitInput, notify, s } from '../components/ui';
+import { Button, IconButton, Label, Num, SectionTitle, Stat, Title, UnitInput, notify, s } from '../components/ui';
 import { BarTrack, Load, RepReport, barAt, centerAt, leanText, repReports } from '../lib/balance';
 import { fmtNum } from '../lib/format';
 import {
@@ -21,14 +21,13 @@ import {
   poseRun,
   visibleSide,
 } from '../lib/pose';
-import { analyzePoseVideo, trackBar } from '../lib/poseVideo';
+import { analyzePoseVideo, clearPickedVideos, removePickedVideo, trackBar } from '../lib/poseVideo';
 import { latestBody } from '../lib/profile';
 import { useStore } from '../store';
 import { c, themed } from '../theme';
 
 /** 1초에 재는 횟수. 스쿼트 한 번이 2초쯤이라 이 정도면 가장 낮은 지점을 놓치지 않는다 */
 const FPS = 15;
-const K_RUNS = 'poseRuns';
 
 const ISSUE_TEXT: Record<ClipQuality['issues'][number], string> = {
   'few-frames': '관절이 가려지거나 화면 밖으로 나간 장면이 많습니다. 머리부터 발까지 다 나오게 찍어 주세요.',
@@ -36,35 +35,88 @@ const ISSUE_TEXT: Record<ClipQuality['issues'][number], string> = {
   'many-people': '여러 사람이 잡혔습니다. 골격이 본인에게 그려졌는지 확인해 주세요.',
 };
 
-/** 영상을 골라 골격과 관절 각도를 보는 시제품. 영상과 분석 결과는 저장하지 않고 처리 시간만 남긴다 */
+/**
+ * 분석하는 동안 화면이 꺼지지 않게 하고, 앱을 벗어나면 stop을 부른다.
+ * 아이폰은 화면에 없는 앱의 영상 읽기를 끊으므로, 알 수 없는 오류로 끝나기 전에 먼저 그만둔다
+ */
+function useWhileAnalyzing(running: boolean, stop: () => void) {
+  const latest = useRef(stop);
+  latest.current = stop;
+  useEffect(() => {
+    if (!running) return;
+    activateKeepAwakeAsync('formcheck').catch(() => {});
+    const sub = AppState.addEventListener('change', (state) => state === 'background' && latest.current());
+    return () => {
+      sub.remove();
+      deactivateKeepAwake('formcheck').catch(() => {});
+    };
+  }, [running]);
+}
+
+const LEFT_APP = '앱을 벗어나서 멈췄습니다. 끝날 때까지 이 화면을 켜 두세요.';
+
+/**
+ * 영상을 골라 골격과 관절 각도를 보는 시험 기능. 아무것도 저장하지 않는다.
+ * 고른 영상의 사본은 다른 영상을 고르거나 화면을 나갈 때 지우고, 처리 시간은 화면을 나가면 사라진다
+ */
 export function FormCheckScreen(props: { onBack: () => void }) {
   const [progress, setProgress] = useState<number | null>(null);
   const [result, setResult] = useState<{ uri: string; clip: PoseClip } | null>(null);
   const [runs, setRuns] = useState<PoseRun[]>([]);
 
+  // 영상을 고르는 창을 띄운 때부터 사본을 다 만들 때까지. 긴 영상은 창이 닫힌 뒤에도 한참 걸린다
+  const [picking, setPicking] = useState(false);
+  // 하고 있는 일. 그만두거나 화면을 나가면 끊는다
+  const job = useRef<AbortController | null>(null);
+
   useEffect(() => {
-    AsyncStorage.getItem(K_RUNS)
-      .then((raw) => raw && setRuns(JSON.parse(raw) as PoseRun[]))
-      .catch((e) => console.error('처리 시간 기록을 불러오지 못했습니다', e));
+    clearPickedVideos();
+    return () => job.current?.abort();
   }, []);
+  useEffect(() => {
+    if (!result) return;
+    return () => removePickedVideo(result.uri);
+  }, [result]);
+
+  const stop = () => {
+    job.current?.abort();
+    setProgress(null);
+  };
+  useWhileAnalyzing(progress != null, () => {
+    stop();
+    notify('분석하지 못했습니다', LEFT_APP);
+  });
 
   const pick = async () => {
+    const mine = new AbortController();
+    job.current = mine;
+    let uri: string | null = null;
+    let kept = false;
+    setPicking(true);
     try {
       const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['videos'] });
       if (res.canceled) return;
-      const { uri } = res.assets[0];
+      uri = res.assets[0].uri;
+      if (mine.signal.aborted) return;
+      setPicking(false);
       setResult(null);
       setProgress(0);
-      const clip = await analyzePoseVideo(uri, FPS, setProgress);
-      setResult({ uri, clip });
+      const clip = await analyzePoseVideo(uri, FPS, mine.signal, (done) => !mine.signal.aborted && setProgress(done));
+      if (mine.signal.aborted) return;
+      if (!clip.maxPeople) throw new Error('영상에서 사람을 찾지 못했습니다. 머리부터 발까지 다 나오게 찍어 주세요.');
       const run = poseRun(clip, clipQuality(clip, clipAngles(clip, visibleSide(clip))), Date.now());
-      const next = [run, ...runs];
-      setRuns(next);
-      await AsyncStorage.setItem(K_RUNS, JSON.stringify(next));
+      setRuns((prev) => [run, ...prev]);
+      setResult({ uri, clip });
+      kept = true;
     } catch (e) {
-      notify('분석하지 못했습니다', e instanceof Error ? e.message : String(e));
+      if (!mine.signal.aborted) notify('분석하지 못했습니다', e instanceof Error ? e.message : String(e));
     } finally {
-      setProgress(null);
+      if (uri && !kept) removePickedVideo(uri);
+      // 그만둔 뒤 새로 고르기 시작했으면 그쪽 상태를 건드리지 않는다
+      if (job.current === mine) {
+        setPicking(false);
+        setProgress(null);
+      }
     }
   };
 
@@ -72,22 +124,27 @@ export function FormCheckScreen(props: { onBack: () => void }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
       <View style={st.head}>
-        <IconButton name="chevron-back" label="뒤로" onPress={props.onBack} color={c.text} disabled={busy} />
+        <IconButton name="chevron-back" label="뒤로" onPress={props.onBack} color={c.text} />
         <Title>자세 분석</Title>
       </View>
       <Text style={st.about}>
-        옆에서 머리부터 발까지 나오게 찍은 스쿼트 영상을 고르세요. 영상은 이 기기 안에서만 분석하고 저장하지 않습니다.
+        옆에서 머리부터 발까지 나오게 찍은 2분 안의 스쿼트 영상을 고르세요. 영상은 이 기기 안에서만 분석하고, 분석하려고 만든
+        사본은 화면을 나가면 지웁니다.
+      </Text>
+      <Text style={[s.hint, { marginTop: 8, lineHeight: 18 }]}>
+        시험 기능입니다. 각도와 무게중심은 영상으로 어림한 추정값이고, 자세가 옳은지나 다칠 위험이 있는지는 알려 주지 않습니다.
       </Text>
 
       {result && <Result key={result.uri} uri={result.uri} clip={result.clip} />}
 
       <Button
-        label={busy ? `분석 중 ${Math.round(progress * 100)}%` : result ? '다른 영상 고르기' : '영상 고르기'}
+        label={busy ? `분석 중 ${Math.round(progress * 100)}%` : picking ? '영상 불러오는 중' : result ? '다른 영상 고르기' : '영상 고르기'}
         kind={result ? 'secondary' : 'primary'}
-        disabled={busy}
+        disabled={busy || picking}
         onPress={pick}
         style={{ marginTop: 20 }}
       />
+      {busy && <Button label="그만두기" kind="ghost" onPress={stop} />}
 
       {runs.length > 0 && (
         <>
@@ -125,7 +182,21 @@ function Result({ uri, clip }: { uri: string; clip: PoseClip }) {
   // null이 아니면 바벨을 짚기를 기다리거나(pick) 따라가는 중(track)이다
   const [barStep, setBarStep] = useState<'pick' | 'track' | null>(null);
   const load: Load | null = bar && bodyWeight && weight ? { bodyWeight, weight } : null;
-  const reports = repReports(clip, angles, side, bar, load);
+  const reports = useMemo(
+    () => repReports(clip, angles, side, bar, bar && bodyWeight && weight ? { bodyWeight, weight } : null),
+    [clip, angles, side, bar, bodyWeight, weight],
+  );
+  // 따라가는 중인 일. 그만두거나 화면을 나가거나 다른 영상을 고르면 끊는다
+  const tracking = useRef<AbortController | null>(null);
+  useEffect(() => () => tracking.current?.abort(), []);
+  const stopBar = () => {
+    tracking.current?.abort();
+    setBarStep(null);
+  };
+  useWhileAnalyzing(barStep === 'track', () => {
+    stopBar();
+    notify('바벨을 따라가지 못했습니다', LEFT_APP);
+  });
   const player = useVideoPlayer(uri, (p) => {
     p.loop = true;
     p.muted = true;
@@ -154,6 +225,8 @@ function Result({ uri, clip }: { uri: string; clip: PoseClip }) {
     setBarStep('pick');
   };
   const pickBar = async (x: number, y: number) => {
+    const mine = new AbortController();
+    tracking.current = mine;
     setBarStep('track');
     try {
       // 짚은 곳 둘레로 원판 안쪽만 들어가게 몸통 길이의 절반을 쓴다
@@ -163,12 +236,16 @@ function Result({ uri, clip }: { uri: string; clip: PoseClip }) {
         return a && b ? [Math.hypot(a.x - b.x, a.y - b.y)] : [];
       });
       const torso = lengths.length ? Math.max(...lengths) : clip.height / 4;
-      setBar(await trackBar(uri, 0, x, y, torso / 2));
+      const track = await trackBar(uri, 0, x, y, torso / 2, mine.signal);
+      if (mine.signal.aborted) return;
+      if (!track.points.length) throw new Error('짚은 곳에서 바벨을 찾지 못했습니다. 원판 한가운데를 다시 눌러 주세요.');
+      setBar(track);
+      setBarStep(null);
       player.play();
     } catch (e) {
-      notify('바벨을 따라가지 못했습니다', e instanceof Error ? e.message : String(e));
-    } finally {
+      if (mine.signal.aborted) return;
       setBarStep(null);
+      notify('바벨을 따라가지 못했습니다', e instanceof Error ? e.message : String(e));
     }
   };
   const deg = (v: number | null | undefined) => (v == null ? '-' : String(Math.round(v)));
@@ -207,17 +284,18 @@ function Result({ uri, clip }: { uri: string; clip: PoseClip }) {
           />
         )}
         <Button
-          label={barStep === 'track' ? '따라가는 중' : bar ? '바벨 다시 짚기' : '바벨 짚기'}
+          label={barStep ? '그만두기' : bar ? '바벨 다시 짚기' : '바벨 짚기'}
           kind="secondary"
           small
-          disabled={barStep != null}
-          onPress={startPick}
+          onPress={barStep ? stopBar : startPick}
         />
       </View>
-      {barStep === 'pick' && <Text style={st.guide}>영상에서 바벨 끝, 원판 한가운데를 누르세요.</Text>}
+      {barStep === 'pick' && <Text style={st.guide}>영상의 첫 장면에서 바벨 끝, 원판 한가운데를 누르세요.</Text>}
+      {barStep === 'track' && <Text style={st.guide}>바벨을 따라가는 중입니다.</Text>}
       {bar?.lost && <Text style={st.issue}>바벨이 가려져 도중에 놓쳤습니다. 경로는 놓친 곳까지만 그립니다.</Text>}
       {bar && (
         <View style={{ marginTop: 16 }}>
+          <Label>바벨 무게</Label>
           <UnitInput label="바벨 무게" unit={settings.unit} value={weight} onChange={setWeight} />
           {bodyWeight == null && <Text style={s.hint}>프로필에 체중을 적으면 바벨까지 합친 무게중심을 추정합니다.</Text>}
         </View>
@@ -243,7 +321,7 @@ function Reps({ reports, withBar }: { reports: RepReport[]; withBar: boolean }) 
   if (!reports.length) return null;
   return (
     <>
-      <SectionTitle right="가장 낮은 지점" style={{ marginTop: 28 }}>
+      <SectionTitle right="가장 낮은 지점, 추정" style={{ marginTop: 28 }}>
         반복별
       </SectionTitle>
       {reports.map((r, i) => (
@@ -260,7 +338,7 @@ function Reps({ reports, withBar }: { reports: RepReport[]; withBar: boolean }) 
       ))}
       <Text style={[s.hint, { marginTop: 8, lineHeight: 18 }]}>
         중심은 {withBar ? '몸과 바벨을 합친' : '바벨을 뺀 몸만의'} 무게중심이 발 가운데에서 쏠린 쪽입니다. 평균 신체 비율로 어림한 추정값이고
-        발바닥 압력을 잰 것이 아닙니다.
+        발바닥 압력을 잰 것이 아닙니다. 앞쪽과 뒤쪽을 나누는 기준은 아직 실제 영상으로 맞추지 않은 임시 값입니다.
       </Text>
     </>
   );

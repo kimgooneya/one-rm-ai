@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { JOINTS, Joint, PoseClip, angleAt, clipAngles, clipQuality, deepestFrame, frameIndexAt, visibleSide } from '../src/lib/pose';
 
@@ -26,6 +27,12 @@ const standing = { rightShoulder: [500, 400], rightHip: [500, 900], rightKnee: [
 // 무릎 직각, 허벅지 수평, 상체 45도
 const parallel = { rightShoulder: [400, 1000], rightHip: [100, 1300], rightKnee: [500, 1300], rightAnkle: [500, 1700] } as const;
 const near = (a: number | null, b: number) => assert.ok(a != null && Math.abs(a - b) < 0.01, `${a} ≠ ${b}`);
+
+test('관절 순서는 Swift 쪽과 같다', () => {
+  const swift = readFileSync(new URL('../modules/pose-video/ios/PoseExtractor.swift', import.meta.url), 'utf8');
+  const list = swift.match(/static let joints:[^=]*= \[([^\]]*)\]/)![1];
+  assert.deepEqual([...list.matchAll(/\.(\w+)/g)].map((m) => m[1]), [...JOINTS]);
+});
 
 test('angleAt은 방향과 상관없이 0–180도를 준다', () => {
   near(angleAt({ x: 0, y: -1 }, { x: 0, y: 0 }, { x: 0, y: 1 }), 180);

@@ -11,7 +11,9 @@ enum PoseExtractor {
     .rightShoulder, .rightElbow, .rightWrist, .rightHip, .rightKnee, .rightAnkle,
   ]
 
-  static func analyze(url: URL, fps: Double, onProgress: (Double) -> Void) throws -> [String: Any] {
+  static func analyze(
+    url: URL, fps: Double, isCancelled: () -> Bool, onProgress: (Double) -> Void
+  ) throws -> [String: Any] {
     let started = DispatchTime.now()
     let video = try VideoFrames(url: url)
     var frames: [[String: Any]] = []
@@ -19,7 +21,7 @@ enum PoseExtractor {
     var lastCenter: CGPoint?
     var reported = 0.0
 
-    try video.read(fps: fps) { t, pixels in
+    try video.read(fps: fps, isCancelled: isCancelled) { t, pixels in
       let request = VNDetectHumanBodyPoseRequest()
       try VNImageRequestHandler(cvPixelBuffer: pixels, orientation: video.orientation).perform([request])
       let people = (request.results ?? []).compactMap(Person.init)

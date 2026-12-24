@@ -19,11 +19,11 @@ export interface Rep {
   end: number;
 }
 
-/** 무릎을 이만큼 굽혀야 한 번으로 세고, 이만큼 펴야 끝난 것으로 본다 */
+/** 무릎을 이만큼 굽혀야 한 번으로 세고, 이만큼 펴야 끝난 것으로 본다. 시험 영상으로 맞춰야 하는 임시 값이다 */
 const BENT = 120;
 const STRAIGHT = 150;
 
-/** 무릎 각도로 나눈 반복. 다시 일어서지 않은 마지막 것은 세지 않는다 */
+/** 무릎 각도로 나눈 반복. 앉은 채 시작한 첫 번째 것과 다시 일어서지 않은 마지막 것은 세지 않는다 */
 export function squatReps(angles: FrameAngles[]): Rep[] {
   const reps: Rep[] = [];
   let start: number | null = null;
@@ -106,6 +106,8 @@ export function footOf(clip: PoseClip, rep: Rep, side: Side, facing: 1 | -1): Fo
   });
   if (!legs.length) return null;
   const length = 0.62 * median(legs.map((l) => l.shin));
+  // 이 길이로 나누므로 무릎과 발목이 겹쳐 잡혔으면 알 수 없는 것으로 둔다
+  if (!(length > 0)) return null;
   return {
     length,
     middle: { x: median(legs.map((l) => l.ankle.x)) + facing * 0.27 * length, y: median(legs.map((l) => l.ankle.y)) },

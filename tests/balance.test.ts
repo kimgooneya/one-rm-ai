@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BarTrack, bodyCenter, combinedCenter, leanText, repReports, squatReps } from '../src/lib/balance';
+import { BarTrack, barAt, bodyCenter, combinedCenter, leanText, repReports, squatReps } from '../src/lib/balance';
 import { FrameAngles, JOINTS, PoseClip, clipAngles } from '../src/lib/pose';
 
 const near = (a: number | null, b: number, eps = 0.001) => assert.ok(a != null && Math.abs(a - b) < eps, `${a} ≠ ${b}`);
@@ -77,6 +77,29 @@ test('도중에 놓친 바벨은 폭도, 합친 무게중심도 내지 않는다
   const [r] = report(clip, bar, 100);
   assert.equal(r.barDrift, null);
   assert.equal(r.lean, null);
+});
+
+test('따라간 기록이 비었거나 그 시각과 멀면 바벨 위치가 없다', () => {
+  const clip = squat();
+  assert.equal(barAt(clip, { points: [], lost: true, processingMs: 1 }, 0), null);
+  assert.equal(barAt(clip, { points: [{ t: 0, x: 0.5, y: 0.5 }], lost: true, processingMs: 1 }, 1), null);
+});
+
+test('무릎과 발목이 겹쳐 잡히면 발 길이로 나누지 않고 쏠림을 비워 둔다', () => {
+  const clip = squat();
+  const knee = JOINTS.indexOf('rightKnee') * 3;
+  const ankle = JOINTS.indexOf('rightAnkle') * 3;
+  const angles = clipAngles(clip, 'right');
+  for (const f of clip.frames) f.joints.splice(ankle, 3, ...f.joints.slice(knee, knee + 3));
+  const [r] = repReports(clip, angles, 'right', null, null);
+  assert.equal(r.foot, null);
+  assert.equal(r.lean, null);
+});
+
+test('사람이 없는 영상은 반복도 각도도 없다', () => {
+  const clip = squat();
+  clip.frames.forEach((f) => (f.joints = []));
+  assert.deepEqual(report(clip), []);
 });
 
 test('leanText', () => {

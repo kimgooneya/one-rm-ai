@@ -4,7 +4,9 @@ import Vision
 /// 사용자가 짚은 바벨 끝(원판 가운데)을 영상이 끝나거나 놓칠 때까지 따라간다
 enum BarTracker {
   /// x, y는 똑바로 세운 화면의 왼쪽 위가 0, 오른쪽 아래가 1. box는 짚은 곳을 둘러싼 정사각형 한 변의 픽셀 길이
-  static func track(url: URL, from start: Double, x: Double, y: Double, box: Double) throws -> [String: Any] {
+  static func track(
+    url: URL, from start: Double, x: Double, y: Double, box: Double, isCancelled: () -> Bool
+  ) throws -> [String: Any] {
     let started = DispatchTime.now()
     let video = try VideoFrames(url: url)
     let w = box / video.size.width, h = box / video.size.height
@@ -17,7 +19,7 @@ enum BarTracker {
     var last = VNDetectedObjectObservation(boundingBox: first)
     var points: [[String: Double]] = []
     var lost = false
-    try video.read(fps: 30, from: start) { t, pixels in
+    try video.read(fps: 30, from: start, isCancelled: isCancelled) { t, pixels in
       let request = VNTrackObjectRequest(detectedObjectObservation: last)
       request.trackingLevel = .accurate
       try handler.perform([request], on: pixels, orientation: video.orientation)

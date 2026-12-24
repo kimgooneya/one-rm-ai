@@ -16,9 +16,9 @@ struct Analyze {
     var result: [String: Any]
     if args.count == 6 {
       let n = args[2...].map { Double($0)! }
-      result = try BarTracker.track(url: url, from: n[0], x: n[1], y: n[2], box: n[3])
+      result = try BarTracker.track(url: url, from: n[0], x: n[1], y: n[2], box: n[3], isCancelled: { false })
     } else {
-      result = try PoseExtractor.analyze(url: url, fps: 15) { _ in }
+      result = try PoseExtractor.analyze(url: url, fps: 15, isCancelled: { false }) { _ in }
     }
     result["device"] = "Mac"
     result["os"] = ProcessInfo.processInfo.operatingSystemVersionString
