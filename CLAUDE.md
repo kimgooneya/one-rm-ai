@@ -85,6 +85,8 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/plates.ts`는 한쪽에 끼울 원판(`platesFor`)과 운동에 쓰는 바(`barbellFor`)를 구하는 순수 함수 모음이다(테스트는 `tests/plates.test.ts`). 바벨 운동인지는 `data/exercises.ts`의 `BARBELL_EXERCISES`가 정하고, 운동 중 화면의 운동 옵션에서 고친 값은 `Settings.barByExercise`에 저장된다. 기본 바 무게와 가진 원판은 `Settings.barWeight`, `Settings.plates`이고 없으면 단위별 기본값이다. 무게 단위를 바꾸면 `withoutBarWeights`로 이 숫자들을 지운다. `src/lib/warmup.ts`는 첫 본 세트 무게에서 워밍업 세트를 만든다(`warmupsFor`, `withWarmups`, 테스트는 `tests/warmup.test.ts`).
 
+오늘 몸 상태에 맞춘 제안은 순수 함수 파일 셋이고, 기준 숫자는 모두 `src/lib/autoregRules.ts`에 있다(고치면 `docs/project-notes.md`도 고친다). `autoreg.ts`의 `todayWeight`는 오늘 끝낸 세트로 다음 세트의 무게를 권하며, 결과가 `none`일 때만 운동 중 화면이 지난번 기준 추천(`nextWeight`)을 띄운다. 한도는 지금 칸의 무게가 아니라 계획값에서 재야 누를 때마다 더 움직이지 않는다. `condition.ts`는 컨디션이 나쁜 날과 그 밖의 날의 추정 1RM을 견주고(`ConditionSection.tsx`), `deload.ts`는 피로 신호가 겹칠 때 가벼운 주를 권한다(홈의 `DeloadRow.tsx`). 날마다의 추정 1RM을 견줄 때는 `calc.ts`의 `ratedOnly`로 RPE 없는 세트를 뺀다. 테스트는 `tests/autoreg.test.ts`, `tests/condition.test.ts`, `tests/deload.test.ts`다.
+
 `src/lib/digest.ts`는 사용자가 쓰는 AI 앱에 보낼 기록 요약(기간, 기록 하나)을 글로 만드는 순수 함수 모음이다(테스트는 `tests/digest.test.ts`). 숫자는 `calc.ts`와 `plan.ts`의 결과를 쓰고 여기서 새로 계산하는 규칙을 만들지 않는다. 메모와 통증은 기본으로 빼고, 운동 수와 메모 수에 상한을 둬 12주도 4,000자 안에 들게 한다. `src/components/DigestSheet.tsx`가 보낼 글을 그대로 보여 주고 공유 창을 띄우며, 통계 탭과 기록 상세에서 연다. 앱이 직접 보내는 곳은 없다.
 
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.

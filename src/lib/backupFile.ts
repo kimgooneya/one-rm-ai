@@ -169,6 +169,7 @@ function readSettings(raw: unknown, defaults: Settings): Settings {
   if (o.theme !== undefined && !['system', 'dark', 'light'].includes(o.theme as string)) bad('설정의 테마');
   checkNums(o, ['restTargetSec', 'weightStep', 'barWeight', 'height', 'bodyWeight'], '설정');
   flag(o.onboarded, '설정의 첫 실행');
+  time(o.deloadDismissedAt, '설정의 가벼운 주 알림');
   const rest = object(o.restByExercise ?? {}, '설정의 운동별 휴식 시간');
   checkNums(rest, Object.keys(rest), '설정의 운동별 휴식 시간');
   for (const v of Object.values(object(o.musclesByExercise ?? {}, '설정의 운동별 부위'))) list(v, '설정의 운동별 부위');

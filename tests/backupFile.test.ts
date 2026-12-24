@@ -138,6 +138,8 @@ test('id가 겹치는 기록이 있으면 거절한다', () => {
 test('설정이 객체가 아니거나 항목의 모양이 틀리면 거절한다', () => {
   for (const settings of ['kg', [], 3]) assert.throws(() => parse(file({ settings })), /설정/);
   assert.throws(() => parse(file({ settings: { unit: 'stone' } })), /무게 단위/);
+  assert.throws(() => parse(file({ settings: { deloadDismissedAt: '어제' } })), /가벼운 주/);
+  assert.equal(parse(file({ settings: { deloadDismissedAt: 5 } })).settings.deloadDismissedAt, 5);
   assert.throws(() => parse(file({ settings: { bodyLog: {} } })), /몸 기록/);
   assert.throws(() => parse(file({ settings: { bodyLog: [{ date: 1, weight: 70 }] } })), /몸 기록 1의 날짜/);
   assert.throws(() => parse(file({ settings: { modeByExercise: { squat: 1 } } })), /기록 방식/);

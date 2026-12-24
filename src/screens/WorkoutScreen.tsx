@@ -6,13 +6,14 @@ import { SetRow } from '../components/SetRow';
 import { DurationWheels } from '../components/Wheel';
 import { EntryOptionsSheet, HoldSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
 import { Button, IconButton, Num, Sheet, confirm, haptic, s, useNow } from '../components/ui';
+import { todayReason, todayWeight } from '../lib/autoreg';
 import { exerciseHistory, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
 import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../lib/duration';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { modeOf } from '../lib/mode';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { HOLD_REASON_LABEL, entryProgress, matchingPrevSet, nextWeight, stepFor } from '../lib/plan';
+import { HOLD_REASON_LABEL, entryProgress, matchingPrevSet, nextWeight, stepFor, weightStepFor } from '../lib/plan';
 import { barSettingFor, barbellFor, defaultBarbell, withBarSetting } from '../lib/plates';
 import { restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
@@ -321,15 +322,26 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                 const est = setE1rm(set);
                 // 지금 할 본운동 세트에만 추천 무게를 띄운다. 이미 그 무게면 띄우지 않는다.
                 const suggestions: { label: string; weight: number }[] = [];
-                // 올리지 않는 까닭이 있으면 세트 아래에 적는다
+                // 올리지 않는 까닭이나 오늘 세트로 정한 까닭을 세트 아래에 적는다
                 let hold: string | undefined;
                 if (set.id === nextSetId && set.type !== 'warmup') {
                   const byLast = nextWeight(prevSet, step, { reps: set.plannedReps, rpe: set.plannedRpe }, mode.bodyweight);
-                  if (byLast) {
+                  // 오늘 끝낸 세트로 판단할 수 있으면 그것만 쓰고, 지난번 기준 추천은 띄우지 않는다
+                  const today = todayWeight(entry.sets, i, {
+                    mode,
+                    bar: barbellFor(settings, entry.exerciseId),
+                    step,
+                    unitStep: weightStepFor(settings),
+                    lastWeight: byLast?.weight ?? null,
+                  });
+                  if (today.kind === 'change') {
+                    suggestions.push({ label: '오늘 세트 기준', weight: today.weight });
+                    hold = todayReason(today, u);
+                  } else if (byLast && today.kind === 'none') {
                     const label = byLast.converted ? '오늘 목표에 맞춤' : byLast.raised ? `지난번 +${fmtNum(step, 2)}` : '지난번 그대로';
                     suggestions.push({ label, weight: byLast.weight });
                   }
-                  if (byLast?.reason) hold = `${HOLD_REASON_LABEL[byLast.reason]} → ${byLast.converted ? '올리지 않음' : '같은 무게'}`;
+                  if (byLast?.reason && today.kind !== 'change') hold = `${HOLD_REASON_LABEL[byLast.reason]} → ${byLast.converted ? '올리지 않음' : '같은 무게'}`;
                 }
                 return (
                   <SetRow
