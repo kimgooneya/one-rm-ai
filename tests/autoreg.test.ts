@@ -98,7 +98,7 @@ test('계획보다 5%보다 많이 올리거나 10%보다 많이 낮추지 않�
   const up = [done(150, 5, 8), todo(100, 5, 8)];
   const a = advise(up);
   assert.ok(a.kind === 'change' && a.weight === 105 && a.cappedAt === 0.05);
-  assert.ok(todayReason(a, 'kg').endsWith('한 번에 5%쯤까지만 올림'));
+  assert.ok(todayReason(a, 'kg').endsWith('한 번에 5%까지만 올림'));
   assert.equal(weightOf([up[0], { ...up[1], weight: 105 }]), 'keep');
 
   const down = [done(70, 5, 10), todo(100, 5, 8)];
@@ -122,7 +122,7 @@ test('증량 폭이 0인 운동은 올리지 않고 낮추기만 한다', () => 
 test('무게가 빈 세트는 계산한 무게를 권하고, 올리는 한도는 지난번 기준 추천에서 잰다', () => {
   const empty = todo(null, 8, 8);
   assert.equal(weightOf([done(120, 3, 9), empty]), 100);
-  assert.equal(weightOf([done(120, 3, 9), empty], { lastWeight: 90 }), 95);
+  assert.equal(weightOf([done(120, 3, 9), empty], { lastWeight: 90 }), 92.5);
 });
 
 test('횟수를 고쳤으면 고친 횟수로 계산하고 한도도 그 횟수에 맞춘다', () => {
@@ -134,4 +134,35 @@ test('횟수를 고쳤으면 고친 횟수로 계산하고 한도도 그 횟수�
 
 test('끼울 원판이 없으면 권하지 않는다', () => {
   assert.equal(weightOf([done(120, 3, 9.5), todo(115, 5, 8)], { bar: { weight: 20, plates: [] } }), 'none');
+});
+
+test('정해 둔 바보다 가벼운 무게를 쓰면 빈 바로 올리지 않고 아무것도 권하지 않는다', () => {
+  assert.equal(weightOf([done(15, 10, 7), todo(15, 5, 8)], { lastWeight: 15 }), 'none');
+  assert.equal(weightOf([done(15, 10, 7), todo(null, 5, 8)]), 'none');
+  assert.equal(weightOf([done(20, 10, 7), todo(17.5, 5, 9)]), 'none');
+  // 5회 20kg 계획을 12회로 바꿔 한도가 빈 바보다 가볍다
+  assert.notEqual(advise([done(20, 5, 7), todo(null, 12, 8, { plannedWeight: 20, plannedReps: 5 })]).kind, 'change');
+  // 권할 무게가 빈 바보다 가볍다
+  assert.equal(weightOf([done(22.5, 3, 9), todo(null, 12, 7)]), 'none');
+  // 15kg 바로 정해 두면 권한다
+  assert.equal(weightOf([done(15, 10, 7), todo(15, 5, 8)], { bar: { ...BAR, weight: 15 } }), 17.5);
+});
+
+test('든 무게를 정해 둔 바와 원판으로 만들 수 없으면 권하지 않는다', () => {
+  assert.equal(weightOf([done(101, 5, 10), todo(100, 5, 7)]), 'none');
+});
+
+test('끼울 수 있는 무게로 맞추면서도 올리는 한도를 넘지 않는다', () => {
+  // 82.5의 5%는 86.6이라 87.5가 아니라 85
+  assert.equal(weightOf([done(120, 5, 8), todo(82.5, 5, 8)]), 85);
+  assert.equal(weightOf([done(120, 5, 8), todo(82.5, 5, 8)], { bar: null }), 85);
+  for (const bar of [BAR, { weight: 20, plates: [20, 10] }, { weight: 20, plates: [25, 20] }, { weight: 45, plates: [45, 35, 25, 10, 5, 2.5] }, null]) {
+    const unit = bar ? 2 * Math.min(...bar.plates) : 2.5;
+    for (let planned = 15; planned <= 200; planned += 2.5) {
+      for (const lifted of [40, 85, 140, 185]) {
+        const a = advise([done(lifted, 5, 7), todo(planned, 5, 9)], { bar });
+        if (a.kind === 'change') assert.ok(a.weight <= planned + Math.max(unit, planned * 0.05) + 1e-9, `${planned} → ${a.weight}`);
+      }
+    }
+  }
 });

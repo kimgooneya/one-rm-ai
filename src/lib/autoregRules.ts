@@ -41,21 +41,26 @@ export const DELOAD_MIN_SESSIONS = 12;
 export const LAYOFF_DAYS = 10;
 /** 겹쳐야 하는 신호 수 */
 export const MIN_SIGNALS = 2;
-/** 추정 1RM 하락: 이 기간의 마지막 3회가 연속으로 떨어지고 합쳐서 MIN_DECLINE_RATIO 이상 떨어진 운동이 MIN_DECLINING개 이상 */
-export const DECLINE_DAYS = 28;
-export const MIN_DECLINE_RATIO = 0.02;
-export const MIN_DECLINING = 2;
-/** 목표 RPE 초과: 이 기간에 목표와 수행을 모두 적은 세트가 OVER_MIN_SETS개 이상이고, 절반 이상이 넘었고, OVER_MIN_SESSIONS회 이상의 운동에 걸쳐 있음 */
-export const OVER_DAYS = 14;
-export const OVER_MIN_SETS = 10;
-export const OVER_MIN_RATIO = 0.5;
-export const OVER_MIN_SESSIONS = 3;
-/** 유효 세트 급증: 최근 7일이 그 앞 JUMP_BASE_WEEKS주 평균의 JUMP_RATIO배 이상이고 JUMP_MIN_SETS세트 이상 많음 */
+/** 힘과 미달은 최근 이만큼의 주와 그 앞 USUAL_WEEKS주(그 사람의 평소)를 견준다 */
+export const RECENT_WEEKS = 2;
+export const USUAL_WEEKS = 4;
+/**
+ * 힘이 떨어짐(RPE를 쓰는 하나뿐인 신호): 추정 1RM이 최근 RECENT_WEEKS주 모두 평소보다 이만큼 낮음. RPE 1쯤의 차이다.
+ * 한 주만 나빴던 것은 세지 않고, 주마다 WEAK_MIN_SESSIONS회, 평소에 USUAL_MIN_SESSIONS회가 있어야 견준다
+ */
+export const WEAK_RATIO = 0.03;
+export const WEAK_MIN_SESSIONS = 2;
+export const USUAL_MIN_SESSIONS = 6;
+/**
+ * 계획한 횟수를 못 채움(RPE를 보지 않는 신호): 미달이나 실패가 최근 MISS_MIN_SESSIONS회 이상의 운동에서 나왔고,
+ * 그 비율이 평소보다 MISS_MIN_RISE 이상 높고, 최근 RECENT_WEEKS주에 모두 있음
+ */
+export const MISS_MIN_SESSIONS = 3;
+export const MISS_MIN_RISE = 0.1;
+/** 세트 급증: 최근 7일의 본운동 세트가 그 앞 JUMP_BASE_WEEKS주 평균의 JUMP_RATIO배 이상이고 JUMP_MIN_SETS세트 이상 많음 */
 export const JUMP_BASE_WEEKS = 4;
 export const JUMP_RATIO = 1.5;
 export const JUMP_MIN_SETS = 10;
-/** RPE를 적기 시작해 유효 세트만 늘어난 것을 거르려고, 본운동 세트도 이만큼은 늘었는지 본다 */
-export const JUMP_WORK_RATIO = 1.2;
 /** 최근 7일의 본운동 세트가 앞 주 평균의 이 비율보다 적으면 이미 가볍게 하는 중이다 */
 export const ALREADY_LIGHT_RATIO = 0.7;
 /** 가벼운 주의 세트 수(평소의 비율) */

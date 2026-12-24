@@ -76,6 +76,9 @@ export function todayWeight(
   const from = evidence(sets);
   if (from == null) return NONE;
   if (from === 'failed') return KEEP;
+  // 든 무게를 정해 둔 바로 만들 수 없거나 바보다 가벼운 세트면 다른 바를 쓰는 것이라 맞는 무게를 알 수 없다
+  const { bar } = o;
+  if (bar && (!platesFor(from.weight!, bar).exact || [set.weight, set.plannedWeight].some((w) => w != null && w < bar.weight))) return NONE;
   // 실패했으면 적은 RPE가 무엇이든 더 할 수 없었던 것이다
   const oneRm = e1rm(from.weight, from.reps, from.failed ? 10 : from.rpe)!;
   const raw = weightFor(oneRm, reps, rpe)!;
@@ -93,10 +96,18 @@ export function todayWeight(
   const lowest = planned == null || anchor == null ? 0 : anchor - Math.max(unit, anchor * MAX_LOWER_RATIO);
   const target = Math.min(highest, Math.max(lowest, raw));
 
+  if (bar && target < bar.weight) return NONE;
+
+  // 가까운 무게로 맞추되, 올림 때문에 한도를 넘으면 그 아래 무게를 쓴다
   const base = now ?? anchor ?? 0;
-  const weight = o.bar
-    ? platesFor(target, o.bar).weight
-    : Math.max(unit, Math.round((base + Math.ceil((target - base) / unit - 0.5) * unit) * 100) / 100);
+  let weight: number;
+  if (bar) {
+    let aim = target;
+    while ((weight = platesFor(aim, bar).weight) > highest + 1e-9) aim -= unit / 4;
+  } else {
+    const steps = Math.min(Math.ceil((target - base) / unit - 0.5), Math.floor((highest - base) / unit + 1e-9));
+    weight = Math.max(unit, Math.round((base + steps * unit) * 100) / 100);
+  }
 
   const compare = now ?? anchor;
   if (compare != null) {
@@ -113,5 +124,5 @@ export function todayWeight(
 export function todayReason(a: Extract<TodayAdvice, { kind: 'change' }>, unit: Unit): string {
   const base = `오늘 ${setSummary(a.from, unit)} ${a.from.failed ? '실패' : `@${a.from.rpe}`} → 추정 1RM ${fmtNum(a.oneRm)}${unit}, ${a.reps}회 @${a.rpe}이면 ${fmtNum(a.raw)}${unit}`;
   if (a.cappedAt == null) return base;
-  return `${base}, 한 번에 ${a.cappedAt * 100}%쯤까지만 ${a.cappedAt === MAX_RAISE_RATIO ? '올림' : '낮춤'}`;
+  return `${base}, 한 번에 ${a.cappedAt * 100}%까지만 ${a.cappedAt === MAX_RAISE_RATIO ? '올림' : '낮춤'}`;
 }
