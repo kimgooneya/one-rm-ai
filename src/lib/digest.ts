@@ -23,6 +23,7 @@ import { sessionDurationSec } from './duration';
 import { fmtDuration, fmtInt, fmtNum, fmtShortDate } from './format';
 import { modeOf } from './mode';
 import { HOLD_REASON_LABEL, isOverTargetRpe, isRepsShort, overloadSuggestion } from './plan';
+import { groupRuns } from './superset';
 import type { HoldReason } from './plan';
 import { dateKeyOf, fmtDateKey, fmtDelta } from './profile';
 import type { Exercise, ExerciseMode, Session, SetEntry, Settings, Unit } from '../types';
@@ -360,6 +361,8 @@ export function sessionDigest(src: DigestSource, session: Session, options: Dige
     const best = mode.bodyweight ? null : bestSet(entry);
     const sum = entrySummary(entry);
     out.push('', `[${exerciseName(entry.exerciseId)}]${tags ? ` ${tags}` : ''}`);
+    const group = groupRuns(exercises).find((run) => run.includes(entry))!;
+    if (group.length > 1) out.push(`- 묶음: ${group.map((x) => exerciseName(x.exerciseId)).join(' + ')} (한 세트씩 번갈아 하고 한 바퀴마다 휴식)`);
     if (sum.sets > 0) {
       const parts = [`본운동 ${sum.sets}세트`];
       if (sum.volume > 0) parts.push(`볼륨 ${fmtInt(sum.volume)}${u}`);

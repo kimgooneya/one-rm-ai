@@ -157,3 +157,21 @@ test('바와 원판 설정은 모양이 맞으면 그대로 두고 틀리면 거
     assert.throws(() => parseBackup(file(broken), DEFAULTS), /가져오지 않았습니다/, JSON.stringify(broken));
   }
 });
+
+test('묶음 id는 그대로 두고 글자가 아니면 거절한다', () => {
+  const file = (groupId: unknown) => {
+    const pre = {};
+    const entry = { id: 'e', exerciseId: 'squat', sets: [], groupId };
+    const programs = [{ id: 'p', name: '상체', items: [{ exerciseId: 'squat', variation: '', sets: [], groupId }] }];
+    return { entry, programs, base: { app: 'one-rm-ai', version: 1, exportedAt: EXPORTED, settings: {} }, session: { id: 's', startedAt: EXPORTED, pre, exercises: [entry] } };
+  };
+  const good = file('g');
+  const read = parseBackup(JSON.stringify({ ...good.base, sessions: [good.session], programs: good.programs }), DEFAULTS);
+  assert.equal(read.sessions[0].exercises[0].groupId, 'g');
+  assert.equal(read.programs![0].items[0].groupId, 'g');
+  for (const broken of [1, '', {}]) {
+    const x = file(broken);
+    assert.throws(() => parseBackup(JSON.stringify({ ...x.base, sessions: [x.session] }), DEFAULTS), /운동 1의 묶음/);
+    assert.throws(() => parseBackup(JSON.stringify({ ...x.base, sessions: [], programs: x.programs }), DEFAULTS), /운동 1의 묶음/);
+  }
+});

@@ -71,7 +71,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 추정 1RM과 1RM 대비 무게는 같은 RPE 표(`RPE_PCT`, 횟수와 RPE에 따른 1RM 대비 %)를 쓴다. `e1rm`은 무게를 표의 비율로 나누고 `weightFor`는 곱하므로 서로 되돌려진다. 통계 탭의 "1RM 대비 무게"가 `weightFor`를 쓴다.
 
-운동별 합계(세트 수, 볼륨, 평균 휴식)는 `entrySummary`가 운동 하나를, `periodSummary`가 기간(`periodRange`의 주·달·해)을 계산한다. 기록 상세는 운동 이름 아래에, 통계 탭은 "기간별 합계"에 보여 준다. 평균 휴식은 본운동 세트 앞에서 잰 `restSec`의 평균이고, 그 운동의 첫 세트 앞 휴식은 앞 운동에서 넘어온 시간이라 뺀다.
+운동별 합계(세트 수, 볼륨, 평균 휴식)는 `entrySummary`가 운동 하나를, `periodSummary`가 기간(`periodRange`의 주·달·해)을 계산한다. 기록 상세는 운동 이름 아래에, 통계 탭은 "기간별 합계"에 보여 준다. 평균 휴식은 본운동 세트 앞에서 잰 `restSec`의 평균이고, 그 운동의 첫 세트 앞 휴식은 앞 운동에서 넘어온 시간이라 뺀다. `restSec`은 직전 세트를 완료한 뒤 이 세트를 완료할 때까지의 시간이고, 묶음의 같은 바퀴 안에서 넘어온 세트에는 적지 않는다(null). 그래서 묶은 운동의 평균 휴식에도 한 바퀴 뒤에 쉰 시간만 들어가고, 바퀴마다 먼저 한 운동 쪽에 잡힌다.
 
 통계 탭의 "추이"는 `trendSeries`가 최근 여러 기간(주 12개, 달 12개, 해 5개)의 볼륨, 세트 수, 휴식, 최고 추정 1RM을 구하고 `src/components/TrendChart.tsx`가 그린다. 범위(`TrendScope`)는 전체, 운동 하나, 큰 구분 하나, 자세한 부위 하나다. 차트는 한 장에 값 한 가지만 그리고, 막대나 점을 누르면 그 기간의 값과 앞 기록과의 차이(`trendDelta`)를 위에 크게 적는다.
 
@@ -83,7 +83,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/program.ts`는 프로그램(운동 묶음, `Program`)의 순수 함수 모음이다(테스트는 `tests/program.test.ts`). 프로그램이 정하는 것은 운동, 세트 수, 세트 유형, 목표 횟수, 목표 RPE, 선택으로 운동별 증량 폭이다. 프로그램의 무게는 그 운동의 기록이 없을 때만 쓰는 시작값이고, 기록이 있으면 `planFromProgram`이 운동마다 마지막 기록(`lastEntry`)에 `nextWeight`를 적용한 무게를 미리 채운다. `nextWeight`는 목표 횟수나 목표 RPE가 지난번과 다르면 `overloadSuggestion`의 무게를 RPE 표의 비율로 환산하고, 운동 중 추천 무게도 같은 함수를 쓴다. 증량 폭은 프로그램의 운동별 값(`ProgramItem.weightStep`, 0이면 올리지 않음)이 먼저고 없으면 설정의 기본 증량 폭이다(`plan.ts`의 `stepFor`). 운동 전 화면에서 프로그램을 여러 개 골라 합쳐 시작할 수 있고(`planFromPrograms`, 겹치는 운동은 한 번만), 기록에는 `programIds`와 운동마다 `programId`가 남는다. 운동 후 화면에서 반영하기로 한 프로그램 변경(`programChanges`)을 `finishSession`이 저장한다. 프로그램은 설정과 별도 키(`programs`)에 저장하고 백업에도 들어간다. 이 필드들은 예전 기록과 백업에는 없다. 프로그램을 "루틴"이라 부르고 그 루틴을 차례로 도는 순서를 "프로그램"이라 부르던 때가 있어서, 저장소와 백업을 읽을 때 `readPrograms`가 모양이 맞는 것만 고르고 예전 `routines` 키의 값을 이어받는다.
 
-지난 기록의 세트와 견줄 때는 줄 번호가 아니라 `plan.ts`의 `matchingPrevSet`(프로그램은 `setOrder`와 `prevSetAt`)을 쓴다. 워밍업은 워밍업끼리, 본운동 세트는 본운동 세트끼리 센 순서로 짝지으므로 오늘만 워밍업을 넣어도 첫 본 세트가 지난번 첫 본 세트와 견줘진다.
+지난 기록의 세트와 견줄 때는 줄 번호가 아니라 `plan.ts`의 `matchPrevSets`를 쓴다. 기록에는 완료한 세트만 남아 건너뛴 세트가 있으면 줄이 밀리기 때문이다. 워밍업은 워밍업끼리, 본운동 세트는 본운동 세트끼리 짝짓고, 수가 다르면 목표(횟수, 본운동 세트는 유형과 목표 RPE까지)의 순서로 짝을 찾는다. 짝이 확실하지 않으면 워밍업은 비워 두고(프로그램에 적힌 무게를 쓴다) 본운동 세트는 될 수 있는 것 중 가벼운 쪽을 고른다. 프로그램의 무게(`carriedWeights`)와 운동 중 화면의 "이전", 추천 무게, 휠의 시작값이 모두 이것을 쓴다.
 
 `src/lib/plates.ts`는 한쪽에 끼울 원판(`platesFor`)과 운동에 쓰는 바(`barbellFor`)를 구하는 순수 함수 모음이다(테스트는 `tests/plates.test.ts`). 바벨 운동인지는 `data/exercises.ts`의 `BARBELL_EXERCISES`가 정하고, 운동 중 화면의 운동 옵션에서 고친 값은 `Settings.barByExercise`에 저장된다. 기본 바 무게와 가진 원판은 `Settings.barWeight`, `Settings.plates`이고 없으면 단위별 기본값이다. 무게 단위를 바꾸면 `withoutBarWeights`로 이 숫자들을 지운다. `src/lib/warmup.ts`는 첫 본 세트 무게에서 워밍업 세트를 만든다(`warmupsFor`, `withWarmups`, 테스트는 `tests/warmup.test.ts`).
 
@@ -91,13 +91,15 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/digest.ts`는 사용자가 쓰는 AI 앱에 보낼 기록 요약(기간, 기록 하나)을 글로 만드는 순수 함수 모음이다(테스트는 `tests/digest.test.ts`). 숫자는 `calc.ts`와 `plan.ts`의 결과를 쓰고 여기서 새로 계산하는 규칙을 만들지 않는다. 메모와 통증은 기본으로 빼고, 운동 수와 메모 수에 상한을 둬 12주도 4,000자 안에 들게 한다. `src/components/DigestSheet.tsx`가 보낼 글을 그대로 보여 주고 공유 창을 띄우며, 통계 탭과 기록 상세에서 연다. 앱이 직접 보내는 곳은 없다.
 
+`src/lib/superset.ts`는 묶음(슈퍼세트)의 순수 함수 모음이다(테스트는 `tests/superset.test.ts`). 목록에서 이웃한 운동들이 같은 `groupId`(`ExerciseEntry`, `ProgramItem`)를 가지면 한 묶음이다. 짝이 없는 `groupId`는 묶지 않은 것과 같으므로 `groupId`를 직접 비교하지 말고 `groupRuns`로 읽는다(저장할 때 운동이 빠져 하나만 남은 기록이 있을 수 있다). 운동을 지우거나 다른 곳으로 복사할 때는 `regroup`으로 id를 새로 붙이고 하나만 남은 묶음을 푼다. 세트를 하는 순서는 `setSequence`, 한 바퀴는 `roundOf`가 정한다. 화면은 `components/GroupFrame.tsx`의 `GroupFrame`(왼쪽 줄)과 `GroupField`(운동 옵션의 묶기·풀기)를 쓴다.
+
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.
 
 무게와 횟수, 휴식 시간은 `src/components/Wheel.tsx`의 휠을 굴려 고른다(`ScrollView`로 만들어 웹에서도 굴러간다). 굴림이 멈추면 가까운 칸으로 끌어당기고 숫자가 한 번 튀며 자리 잡는다(웹에는 칸에 맞춰 멈추는 기능이 없어 이 동작이 그 역할도 한다). 값과 칸 번호를 바꾸는 순수 함수는 `src/lib/wheel.ts`에 있다(테스트는 `tests/wheel.test.ts`). 무게 휠은 정수 부분을 백·십·일의 자리마다 따로 굴린다(`splitDigits`, `withDigit`). 휠의 칸마다 `무게 십의 자리 2`, `휴식 시간 분 3` 같은 `accessibilityLabel`이 붙어 있어 브라우저 자동화에서는 칸을 눌러 고를 수 있다.
 
 운동 시간은 `src/lib/duration.ts`의 `sessionDurationSec`으로 구한다(테스트는 `tests/duration.test.ts`). 운동 중 화면의 일시 중지 버튼이 `Session.pausedAt`에 멈춘 시각을 적고, 다시 시작하면 멈춰 있던 시간을 `Session.pausedMs`에 더한다. 운동 시간은 끝난 시각에서 시작 시각과 `pausedMs`를 뺀 값이므로 화면에서 `endedAt - startedAt`을 직접 계산하지 않는다. 일시 중지하면 흐르던 휴식 타이머도 끝난다. 기록 수정 화면에서 운동 시간을 고치면 `withDuration`이 `endedAt`을 옮긴다.
 
-`src/lib/rest.ts`는 휴식 타이머의 순수 함수 모음이다(테스트는 `tests/rest.test.ts`). 휴식 시간은 운동마다 따로 둘 수 있고(`Settings.restByExercise`, 없으면 기본값 `restTargetSec`), 마지막으로 완료한 세트의 운동 것을 쓴다. 세트를 끝내면 운동 중 화면에 이 시간에서 줄어드는 타이머 창(`WorkoutScreen.tsx`의 `RestTimer`)이 뜬다. "휴식 중지"를 누르면 `Session.restStoppedAt`에 시각을 적어 타이머를 끝내고, 다음 세트를 완료하면 다시 시작한다. 운동 중 화면이 떠 있을 때의 알람 소리는 `src/lib/alarm.ts`(expo-audio)가 내고, 그 밖의 경우는 `App.tsx`가 휴식이 끝나는 시각에 맞춰 예약해 둔 로컬 알림(`src/lib/restNotification.ts`, expo-notifications)이 울린다. 웹에는 알림이 없어 `restNotification.web.ts`의 빈 함수를 쓴다.
+`src/lib/rest.ts`는 휴식 타이머의 순수 함수 모음이다(테스트는 `tests/rest.test.ts`). 휴식 시간은 운동마다 따로 둘 수 있고(`Settings.restByExercise`, 없으면 기본값 `restTargetSec`), 마지막으로 완료한 세트의 운동 것을 쓴다. 묶음은 한 바퀴를 다 돌아야 타이머가 흐르고 묶은 운동 중 가장 긴 시간을 쓴다(`restState`의 `exerciseIds`를 `restTargetOf`에 넘긴다). 세트를 끝내면 운동 중 화면에 이 시간에서 줄어드는 타이머 창(`WorkoutScreen.tsx`의 `RestTimer`)이 뜬다. "휴식 중지"를 누르면 `Session.restStoppedAt`에 시각을 적어 타이머를 끝내고, 다음 세트를 완료하면 다시 시작한다. 운동 중 화면이 떠 있을 때의 알람 소리는 `src/lib/alarm.ts`(expo-audio)가 내고, 그 밖의 경우는 `App.tsx`가 휴식이 끝나는 시각에 맞춰 예약해 둔 로컬 알림(`src/lib/restNotification.ts`, expo-notifications)이 울린다. 웹에는 알림이 없어 `restNotification.web.ts`의 빈 함수를 쓴다.
 
 아이폰에서는 같은 시각까지 줄어드는 실시간 현황(Live Activity)도 띄운다. `src/lib/restActivity.ios.tsx`(expo-widgets, `@expo/ui/swift-ui`)가 다이내믹 아일랜드와 잠금 화면의 모양을 정하고, `App.tsx`의 같은 effect가 `syncRestActivity`로 시작·갱신·종료한다. 웹과 안드로이드는 `restActivity.tsx`의 빈 함수를 쓴다(확장자가 `.ts`면 번들러가 `.ios.tsx`보다 먼저 골라 아이폰에서도 빈 함수가 된다). `'widget'` 지시어가 붙은 함수는 빌드 때 문자열로 바뀌어 위젯 확장에서 따로 실행되므로 함수 밖의 상수나 함수를 참조할 수 없다(필요한 값은 props로 넘긴다). 앱이 백그라운드에 있으면 현황을 고칠 수 없어서 휴식이 끝난 뒤의 모습은 `staleDate`와 `environment.isStale`로 정하는데, 시뮬레이터에서는 이 값이 바뀌지 않아 0:00만 남았다.
 

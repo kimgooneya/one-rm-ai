@@ -22,7 +22,7 @@ import { LoadFailed, StorageNotice } from './src/components/StorageNotice';
 import { Icon, IconName, Num, useNow } from './src/components/ui';
 import { isPaused, sessionDurationSec } from './src/lib/duration';
 import { fmtDuration } from './src/lib/format';
-import { restEndsAt, restState, restTargetFor } from './src/lib/rest';
+import { restEndsAt, restState, restTargetOf } from './src/lib/rest';
 import { syncRestActivity } from './src/lib/restActivity';
 import { scheduleRestNotification } from './src/lib/restNotification';
 import { StoreProvider, useStore } from './src/store';
@@ -95,11 +95,13 @@ function Root() {
   useEffect(() => {
     if (!ready) return;
     const rest = active ? restState(active, 0) : null;
-    const id = rest?.exerciseId ?? null;
-    const detail = `휴식 ${fmtDuration(restTargetFor(settings, id))}`;
-    scheduleRestNotification(restEnd, id ? `${exerciseName(id)} · ${detail}` : '');
+    // 묶음의 한 바퀴 뒤에는 묶은 운동을 모두 적는다
+    const ids = rest?.exerciseIds ?? [];
+    const name = ids.map(exerciseName).join(' + ');
+    const detail = `휴식 ${fmtDuration(restTargetOf(settings, ids))}`;
+    scheduleRestNotification(restEnd, name ? `${name} · ${detail}` : '');
     syncRestActivity(
-      restEnd != null && rest?.since != null && id ? { startedAt: rest.since, endsAt: restEnd, name: exerciseName(id), detail } : null,
+      restEnd != null && rest?.since != null && name ? { startedAt: rest.since, endsAt: restEnd, name, detail } : null,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, restEnd]);

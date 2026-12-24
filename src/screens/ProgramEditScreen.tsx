@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
+import { GroupField, GroupFrame } from '../components/GroupFrame';
 import { SetRow } from '../components/SetRow';
 import { SwipeRow } from '../components/SwipeRow';
 import { HoldSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
@@ -11,6 +12,7 @@ import { fmtNum, newId } from '../lib/format';
 import { modeOf } from '../lib/mode';
 import { isValidItemStep, weightStepFor } from '../lib/plan';
 import { programDraft, programFromEntries, setInsertIndex } from '../lib/program';
+import { groupRuns, linkNext, regroup, unlink } from '../lib/superset';
 import { newSet, useStore } from '../store';
 import { c, themed } from '../theme';
 import type { ExerciseEntry, SetEntry, SetType } from '../types';
@@ -152,13 +154,15 @@ export function ProgramEditScreen(props: {
           넘지 않은 세트만 증량 폭만큼 올립니다. 세트 줄을 왼쪽으로 밀면 지울 수 있고, 끝까지 밀면 바로 지워집니다.
         </Text>
 
-        {entries.map((entry) => {
+        {groupRuns(entries).map((run) => (
+        <GroupFrame key={run[0].id} grouped={run.length > 1} note="한 세트씩 번갈아 합니다" style={{ marginTop: 28 }}>
+        {run.map((entry, k) => {
           const exName = exerciseName(entry.exerciseId);
           const mode = modeOf(exerciseById(entry.exerciseId));
           const step = isValidItemStep(entry.weightStep) ? entry.weightStep : null;
           const tags = [entry.variation, step == null ? null : step === 0 ? '증량 없음' : `증량 폭 ${fmtNum(step, 2)}${u}`].filter(Boolean);
           return (
-            <View key={entry.id} style={{ marginTop: 28 }}>
+            <View key={entry.id} style={{ marginTop: run.length > 1 && k === 0 ? 0 : 28 }}>
               <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.exName}>{exName}</Text>
@@ -215,6 +219,8 @@ export function ProgramEditScreen(props: {
             </View>
           );
         })}
+        </GroupFrame>
+        ))}
 
         <Button label="운동 추가" icon="add" kind="secondary" large style={{ marginTop: 28 }} onPress={() => setPicker(true)} />
         {original && (
@@ -326,6 +332,13 @@ export function ProgramEditScreen(props: {
                 />
               )}
             </View>
+            <GroupField
+              entries={entries}
+              entry={optionsEntry}
+              exerciseName={exerciseName}
+              onLink={(i) => change((list) => linkNext(list, i))}
+              onUnlink={(i) => change((list) => unlink(list, i))}
+            />
             <View>
               <Label>변형 (바 위치, 스탠스, 그립, 정지 여부 등)</Label>
               <TextField
@@ -341,7 +354,7 @@ export function ProgramEditScreen(props: {
               onPress={() => {
                 const id = optionsEntry.id;
                 setOptionsFor(null);
-                change((list) => list.filter((x) => x.id !== id));
+                change((list) => regroup(list.filter((x) => x.id !== id)));
               }}
             />
           </View>

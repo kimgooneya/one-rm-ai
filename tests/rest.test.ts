@@ -96,9 +96,9 @@ test('휴식 타이머: 휴식 중지 뒤에 세트를 완료하면 다시 0부�
 });
 
 test('세트에 기록할 휴식 시간: 휴식 중지를 눌렀으면 그때까지, 아니면 완료 시각까지', () => {
-  assert.equal(restSecBefore(session({ squat: [null] }), T0 + 10_000), null);
-  assert.equal(restSecBefore(session({ squat: [T0, null] }), T0 + 150_000), 150);
-  assert.equal(restSecBefore(session({ squat: [T0, null] }, T0 + 90_000), T0 + 150_000), 90);
+  assert.equal(restSecBefore(session({ squat: [null] }), T0 + 10_000, 'next'), null);
+  assert.equal(restSecBefore(session({ squat: [T0, null] }), T0 + 150_000, 'next'), 150);
+  assert.equal(restSecBefore(session({ squat: [T0, null] }, T0 + 90_000), T0 + 150_000, 'next'), 90);
 });
 
 test('알림을 예약할 시각: 마지막 세트 완료 시각에 그 운동의 휴식 시간을 더한다', () => {

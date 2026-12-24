@@ -2,6 +2,7 @@ import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
+import { GroupField, GroupFrame } from '../components/GroupFrame';
 import { SetRow } from '../components/SetRow';
 import { DurationWheels } from '../components/Wheel';
 import { EntryOptionsSheet, HoldSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
@@ -13,10 +14,11 @@ import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../li
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { modeOf } from '../lib/mode';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { HOLD_REASON_LABEL, entryProgress, matchingPrevSet, nextWeight, stepFor, weightStepFor } from '../lib/plan';
+import { HOLD_REASON_LABEL, entryProgress, matchPrevSets, nextWeight, stepFor, weightStepFor } from '../lib/plan';
 import { barSettingFor, barbellFor, defaultBarbell, withBarSetting } from '../lib/plates';
-import { restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
+import { restSecBefore, restState, restTargetFor, restTargetOf, withRestTarget, withRestTargetOf } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
+import { groupRuns, linkNext, regroup, setSequence, unlink } from '../lib/superset';
 import { warmupsFor, withWarmups } from '../lib/warmup';
 import { newEntry, newSet, useStore } from '../store';
 import { c, themed } from '../theme';
@@ -33,7 +35,7 @@ function Elapsed({ session }: { session: Session }) {
 }
 
 /**
- * 세트를 끝내면 뜨는 휴식 타이머 창. 그 운동의 휴식 시간에서 0:00까지 줄어들고, 0:00이 되면 알람이 울린다.
+ * 세트를 끝내면(묶은 운동은 한 바퀴를 돌면) 뜨는 휴식 타이머 창. 그 운동의 휴식 시간에서 0:00까지 줄어들고, 0:00이 되면 알람이 울린다.
  * "휴식 중지"를 누르면 타이머를 끝낸다. 창만 닫으면 타이머는 계속 흐르고, 머리줄 아래 한 줄로 남아 다시 열 수 있다.
  * blocked는 다른 창(RPE 선택 등)이 떠 있는 동안이다. 창 두 개를 겹쳐 띄우지 않으려고 그동안은 기다린다.
  */
@@ -41,7 +43,7 @@ function RestTimer(props: { session: Session; next: string | null; blocked: bool
   const { settings, setSettings, exerciseName } = useStore();
   const now = useNow(1000);
   const rest = restState(props.session, now);
-  const total = restTargetFor(settings, rest.exerciseId);
+  const total = restTargetOf(settings, rest.exerciseIds);
   const reached = rest.running && rest.elapsedSec >= total;
   const [closed, setClosed] = useState(false);
   // 세트를 새로 끝내 휴식이 다시 시작되면 창을 다시 띄운다
@@ -66,9 +68,8 @@ function RestTimer(props: { session: Session; next: string | null; blocked: bool
   }, [reached]);
   if (!rest.running || rest.exerciseId == null) return null;
 
-  const exerciseId = rest.exerciseId;
-  const name = exerciseName(exerciseId);
-  const setTotal = (v: number) => setSettings(withRestTarget(settings, exerciseId, v));
+  const name = rest.exerciseIds.map(exerciseName).join(' + ');
+  const setTotal = (v: number) => setSettings(withRestTargetOf(settings, rest.exerciseIds, v));
   const remaining = Math.max(0, Math.ceil(total - rest.elapsedSec));
   const over = Math.max(0, Math.floor(rest.elapsedSec - total));
   // 쉬는 동안은 초크색, 시간이 다 되면 달아오른 색
@@ -126,7 +127,7 @@ function wheelStart(key: 'weight' | 'reps' | 'holdSec', entry: ExerciseEntry, se
     const v = entry.sets[k][key];
     if (v != null) return v;
   }
-  return matchingPrevSet(prev?.sets, entry.sets, i)?.[key] ?? 0;
+  return matchPrevSets(prev?.sets, entry.sets)[i]?.[key] ?? 0;
 }
 
 export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void; onDiscarded: () => void }) {
@@ -179,7 +180,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
     const now = Date.now();
     // 멈춰 둔 채로 세트를 끝내면 운동을 다시 시작한 것이다
     updateActive((ses) => resumeSession(ses, now));
-    patchSet(entryId, set.id, { done: true, completedAt: now, restSec: restSecBefore(active, now) });
+    patchSet(entryId, set.id, { done: true, completedAt: now, restSec: restSecBefore(active, now, set.id) });
     haptic('tap');
     // 본운동 세트는 완료하면서 바로 RPE를 고르게 한다
     if (set.rpe == null && set.type !== 'warmup') setRpeFor({ entryId, setId: set.id });
@@ -228,16 +229,12 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const doneCount = allSets.filter((v) => v.done).length;
   const setNo = (t: { entry: ExerciseEntry; set: SetEntry }) => t.entry.sets.indexOf(t.set) + 1;
 
-  // 아직 완료하지 않은 첫 세트
-  let next: string | null = null;
-  let nextSetId: string | null = null;
-  for (const x of active.exercises) {
-    const i = x.sets.findIndex((v) => !v.done);
-    if (i < 0) continue;
-    next = `다음  ${exerciseName(x.exerciseId)} ${i + 1}세트 · ${setSummary(x.sets[i], u, modeOf(exerciseById(x.exerciseId)))}`;
-    nextSetId = x.sets[i].id;
-    break;
-  }
+  // 아직 완료하지 않은 첫 세트. 묶은 운동은 한 바퀴씩 도는 순서로 찾는다
+  const nextRef = setSequence(active.exercises).find((x) => !x.set.done);
+  const nextSetId = nextRef?.set.id ?? null;
+  const next = nextRef
+    ? `다음  ${exerciseName(nextRef.entry.exerciseId)} ${setNo(nextRef)}세트 · ${setSummary(nextRef.set, u, modeFor(nextRef))}`
+    : null;
 
   return (
     <View style={{ flex: 1 }}>
@@ -275,7 +272,14 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
           <Text style={[s.sub, { marginVertical: 36, textAlign: 'center' }]}>운동을 추가해 기록을 시작하세요.</Text>
         )}
 
-        {active.exercises.map((entry) => {
+        {groupRuns(active.exercises).map((run) => (
+        <GroupFrame
+          key={run[0].id}
+          grouped={run.length > 1}
+          note={`한 바퀴를 돌면 ${fmtDuration(restTargetOf(settings, run.map((x) => x.exerciseId)))} 휴식`}
+          style={{ marginBottom: 28 }}
+        >
+        {run.map((entry, k) => {
           const name = exerciseName(entry.exerciseId);
           const ref = refs.get(entry.exerciseId);
           const mode = modeOf(exerciseById(entry.exerciseId));
@@ -285,6 +289,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
           const tags = entryTags(entry);
           const step = stepFor(entry, settings);
           const warmups = warmupsFor(entry, mode, u, barbellFor(settings, entry.exerciseId));
+          const prevSets = matchPrevSets(prev?.entry.sets, entry.sets);
           const progress = entryProgress(entry);
           const history = [
             `${progress.done}/${progress.total}세트`,
@@ -296,7 +301,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
             return e != null && (m == null || e > m) ? e : m;
           }, null);
           return (
-            <View key={entry.id} style={{ marginBottom: 28 }}>
+            <View key={entry.id} style={{ marginBottom: run.length > 1 && k === run.length - 1 ? 0 : 28 }}>
               <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.exName}>{name}</Text>
@@ -318,7 +323,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
               </View>
 
               {entry.sets.map((set, i) => {
-                const prevSet = matchingPrevSet(prev?.entry.sets, entry.sets, i);
+                const prevSet = prevSets[i];
                 const est = setE1rm(set);
                 // 지금 할 본운동 세트에만 추천 무게를 띄운다. 이미 그 무게면 띄우지 않는다.
                 const suggestions: { label: string; weight: number }[] = [];
@@ -387,6 +392,8 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
             </View>
           );
         })}
+        </GroupFrame>
+        ))}
 
         <Button label="운동 추가" icon="add" kind="secondary" large onPress={() => setPicker(true)} />
         <Pressable
@@ -486,12 +493,23 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
               }
             : undefined
         }
+        group={
+          optionsEntry && (
+            <GroupField
+              entries={active.exercises}
+              entry={optionsEntry}
+              exerciseName={exerciseName}
+              onLink={(i) => updateActive((ses) => ({ ...ses, exercises: linkNext(ses.exercises, i) }))}
+              onUnlink={(i) => updateActive((ses) => ({ ...ses, exercises: unlink(ses.exercises, i) }))}
+            />
+          )
+        }
         onChange={(fn) => optionsEntry && patchEntry(optionsEntry.id, fn)}
         onDelete={() => {
           if (!optionsEntry) return;
           const id = optionsEntry.id;
           setOptionsFor(null);
-          updateActive((ses) => ({ ...ses, exercises: ses.exercises.filter((x) => x.id !== id) }));
+          updateActive((ses) => ({ ...ses, exercises: regroup(ses.exercises.filter((x) => x.id !== id)) }));
         }}
         onClose={() => setOptionsFor(null)}
       />

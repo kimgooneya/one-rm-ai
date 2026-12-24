@@ -321,6 +321,8 @@ export function EntryOptionsSheet(props: {
   onRestTarget?: (sec: number) => void;
   /** 이 운동에 쓰는 바. 저장된 기록을 고칠 때와 맨몸 운동에는 넘기지 않고, 그러면 바 무게 항목이 없다 */
   bar?: { value: BarSetting; defaultWeight: number; unit: string; onChange: (v: BarSetting) => void };
+  /** 묶음 항목(GroupField). 저장된 기록을 고칠 때는 넘기지 않는다 */
+  group?: React.ReactNode;
   onChange: (fn: (x: ExerciseEntry) => ExerciseEntry) => void;
   onDelete: () => void;
   onClose: () => void;
@@ -339,6 +341,7 @@ export function EntryOptionsSheet(props: {
             </Text>
           </View>}
           {props.bar && <BarField {...props.bar} />}
+          {props.group}
           <View>
             <Label>변형 (바 위치, 스탠스, 그립, 정지 여부 등)</Label>
             <TextField
