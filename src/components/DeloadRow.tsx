@@ -10,7 +10,7 @@ import { Button, Icon, Label, Num, Sheet, s } from './ui';
 
 /** 피로 신호가 겹쳤을 때만 홈에 나오는 조용한 한 줄. 누르면 까닭과 가벼운 주의 예를 보여 준다 */
 export function DeloadRow({ now }: { now: number }) {
-  const { sessions, settings, setSettings, exerciseById, exerciseName } = useStore();
+  const { sessions, settings, setSettings, exerciseById } = useStore();
   const [open, setOpen] = useState(false);
   const dismissedAt = settings.deloadDismissedAt;
   const due = useMemo(
@@ -37,7 +37,7 @@ export function DeloadRow({ now }: { now: number }) {
         <Label>겹친 신호</Label>
         {due.signals.map((x) => (
           <Text key={x.kind} style={[s.text, st.signal]}>
-            {signalText(x, settings.unit, exerciseName)}
+            {signalText(x)}
           </Text>
         ))}
         <Label style={{ marginTop: 20 }}>가벼운 주의 예</Label>
