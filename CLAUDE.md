@@ -47,13 +47,15 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/storage.ts`는 AsyncStorage에 세션마다 별도 키(`session:<id>`)로 저장하고 `sessionIndex`에 id 목록을 둔다. 안드로이드는 키 하나의 값이 약 2MB를 넘으면 읽지 못하므로 전체 기록을 한 키에 넣지 않는다.
 
-기록이 말없이 사라지지 않게 `storage.ts`가 지키는 규칙이다(테스트는 `tests/storage.test.ts`, 쓰기마다 끊어 본다). 저장 형식을 바꿀 때 함께 지킨다.
+기록이 말없이 사라지지 않게 `storage.ts`가 지키는 규칙이다(테스트는 `tests/storage.test.ts`. `tests/asyncStorageFakes.ts`의 웹과 아이폰 저장소 둘 다에서 단계마다 실패시키고 끊어 본다). 저장 형식을 바꿀 때 함께 지킨다.
 
 - 불러오기에 실패하면 아무것도 쓰지 않고 다시 시도하는 화면(`StorageNotice.tsx`의 `LoadFailed`)만 보여 준다. `ready`는 불러오기에 성공해야 true가 된다.
 - 색인은 `storage.ts`가 관리한다. 읽지 못한 기록의 id는 색인에 남기고 값도 지우지 않으며, 몇 건인지 화면에 알린다. 색인에 없는 `session:` 키는 불러올 때 되찾는다. 그래서 지울 때는 색인에서 먼저 뺀다.
 - 읽지 못한 값이 든 키에 새 값을 쓸 때는 원본을 `corrupt:<키>`에 먼저 남긴다.
 - 읽기와 쓰기는 한 줄로 차례로 한다. 실패한 쓰기는 버리지 않고 다음 쓰기나 `retry` 때 다시 하며, 그동안 화면 위에 알린다. 운동을 끝낼 때는 기록이 저장된 뒤에만 `activeSession`을 비우고, 둘 다 남아 있으면 불러올 때 기록 쪽을 쓴다.
-- 백업 가져오기는 새 값을 모두 `restore:<키>`에 쓴 뒤 `restoreCommit`을 쓰고 제자리로 옮긴다. `restoreCommit`이 있으면 불러올 때 옮기기를 이어서 끝내고, 없으면 `restore:` 키를 버린다. 저장하는 키를 늘리면 `stageRestore`와 `applyRestore`에도 넣는다.
+- 백업 가져오기는 새 값을 모두 `restore:<키>`에 쓴 뒤 `restoreCommit`을 쓰고 제자리로 옮긴다. `restoreCommit`이 있으면 불러올 때 옮기기를 이어서 끝내고, 없으면 `restore:` 키를 버린다. 저장하는 키를 늘리면 `stageRestore`와 `applyRestore`에도 넣는다. 저장하지 못한 내용이 남아 있으면 먼저 저장해 보고, 안 되면 가져오기를 거절한다.
+- 아이폰의 AsyncStorage는 쓰기에 실패한 뒤 같은 쓰기를 다시 하면 저장하지 않고도 성공했다고 할 수 있다. 저장소를 바꾸는 일은 반드시 `mutate`(`setRaw`, `setMany`, `remove`)를 거치고, 값은 `encode`로 1024자보다 길게 만들어 쓴다(까닭은 `storage.ts`의 주석).
+- 아이폰은 읽기가 한 번 거절된 키를 메모리의 목록에서 빼므로, 그 뒤에 무엇이든 쓰면 그 값을 영영 찾을 수 없다. 그래서 기록의 읽기가 거절되면 쓰지 않고 앱을 다시 켜게 하고, 다시 켜도 거절되는 기록만(`rejectedReads`에 적어 둔다) 읽지 못한 것으로 두고 시작한다.
 
 `Session`이나 `SetEntry`에 필드를 추가하면 이미 저장된 기록과 백업 파일(`src/lib/backupFile.ts`의 `parseBackup`)에는 그 필드가 없다는 점을 처리해야 한다. 새 필드의 모양도 `parseBackup`에서 확인한다.
 

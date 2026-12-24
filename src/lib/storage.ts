@@ -18,6 +18,10 @@ const STAGED = 'restore:';
 const K_RESTORE = 'restoreCommit';
 /** 읽지 못한 값을 새 값으로 바꾸기 전에 원본을 남기는 자리 */
 const CORRUPT = 'corrupt:';
+/** 아이폰에서 앞의 쓰기가 정말 저장됐는지 확인할 때 쓰는 작은 값(아래 mutate) */
+const K_SYNC = 'manifestSync';
+/** 지난번에 앱을 켰을 때 읽기가 거절된 기록의 키들 */
+const K_REJECTED = 'rejectedReads';
 
 export const DEFAULT_SETTINGS: Settings = { unit: 'kg', restTargetSec: 180 };
 
@@ -62,6 +66,13 @@ function isReadable(key: string, value: unknown): boolean {
   return Array.isArray(value);
 }
 
+/**
+ * 저장할 글자. 1024자가 안 되면 빈칸을 덧붙인다(JSON.parse는 끝의 빈칸을 무시한다).
+ * 아이폰의 AsyncStorage는 1024자까지는 목록 파일(manifest)에, 넘으면 따로 파일에 적는다. 긴 값을 짧은 값으로 바꾸면
+ * 예전 파일을 지운 뒤에 목록을 쓰므로, 그 사이에 실패하면 예전 값도 새 값도 남지 않는다. 모두 파일로 두면 그런 일이 없다.
+ */
+const encode = (value: unknown) => JSON.stringify(value).padEnd(1025);
+
 function chunks<T>(list: T[], size = 50): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
@@ -74,6 +85,12 @@ function chunks<T>(list: T[], size = 50): T[][] {
  * - 불러오기에 성공하기 전에는 아무것도 쓰지 않는다. 빈 상태가 기록을 덮지 않게 하려는 것이다.
  * - 읽기와 쓰기는 한 줄로 서서 차례로 한다. 쓰기는 자리(slot)마다 마지막 것만 남기고,
  *   실패한 쓰기는 버리지 않고 두었다가 다음 쓰기나 retry 때 다시 한다.
+ *
+ * 아이폰의 AsyncStorage(RNCAsyncStorage.mm)는 키 목록을 메모리와 파일에 따로 들고 있어서 두 가지를 조심한다.
+ * - 목록 파일을 쓰다 실패해도 메모리의 목록에는 이미 들어가서, 같은 쓰기를 다시 하면 목록을 쓰지 않고 성공했다고 한다.
+ *   그래서 저장소를 바꾸는 일은 모두 mutate를 거친다.
+ * - 값을 읽다 실패하면 메모리의 목록에서 그 키를 뺀다. 그 뒤에 목록을 쓰면 파일이 멀쩡해도 다시는 찾을 수 없고, JS에서
+ *   키를 되돌릴 방법도 없다. 그래서 읽기가 거절되면 아무것도 쓰지 않고 앱을 다시 켜게 한다.
  */
 export function createStorage() {
   const kv = AsyncStorage;
@@ -81,14 +98,20 @@ export function createStorage() {
   let tail: Promise<unknown> = Promise.resolve();
   /** 저장소에 적힌 색인. 읽지 못한 기록의 id도 들어 있다 */
   let index: string[] = [];
-  /** 읽지 못한 값이 든 키. 여기에 쓰기 전에 원본을 따로 남긴다 */
-  const damaged = new Set<string>();
+  /** 색인을 쓰다 실패했다. 실패했다고 해도 적혔을 수 있어서 다음 쓰기 때 다시 쓴다 */
+  let indexUnsure = false;
+  /** 읽지 못한 값이 든 키와 그 원본. 여기에 쓰기 전에 원본을 따로 남긴다 */
+  const damaged = new Map<string, string>();
   /**
    * 이번 실행에서 읽기가 거절된 키. 아이폰의 AsyncStorage는 파일을 읽다 실패하면 다음부터 오류 없이
    * null을 돌려주므로, 다시 시도할 때 "값이 없다"로 잘못 알지 않도록 기억해 둔다.
    */
   const rejected = new Set<string>();
-  /** 저장소에 적힌 진행 중인 운동의 id */
+  /** 앞서 켰을 때도 읽기가 거절된 기록. 다시 켜도 읽지 못하는 것이므로 빼고 시작한다 */
+  let rejectedBefore: Set<string> | null = null;
+  /** 실패한 쓰기가 있어서 저장소의 목록 파일이 메모리의 목록과 다를 수 있다 */
+  let unproven = false;
+  /** 저장소에 적혀 있을 수 있는 진행 중인 운동의 id */
   let activeOnDisk: string | null = null;
   const pending = new Map<string, () => Promise<void>>();
   let failing = false;
@@ -116,32 +139,56 @@ export function createStorage() {
 
   // ---- 쓰기
 
+  /** 작은 값은 쓸 때마다 목록 파일을 새로 쓰게 하므로, 이것이 성공하면 앞의 쓰기도 모두 저장된 것이다 */
+  async function sync(): Promise<void> {
+    if (!unproven) return;
+    await kv.setItem(K_SYNC, '1');
+    unproven = false;
+  }
+
+  /** 저장소를 바꾸는 일은 모두 이것을 거친다. 끝나면 정말 저장된 것이다 */
+  async function mutate(change: () => Promise<void>): Promise<void> {
+    try {
+      await change();
+      await sync();
+    } catch (e) {
+      unproven = true;
+      throw e;
+    }
+  }
+
+  const setRaw = (key: string, raw: string) => mutate(() => kv.setItem(key, raw));
+  const setMany = (pairs: [string, string][]) => mutate(() => kv.multiSet(pairs));
+  const remove = (keys: string[]) => (keys.length ? mutate(() => kv.multiRemove(keys)) : Promise.resolve());
+
   /** 읽지 못한 값의 원본을 다른 키에 남긴다. 먼저 남긴 다른 원본은 덮지 않는다 */
-  async function keepRaw(key: string): Promise<void> {
-    const raw = await read(key);
-    if (raw == null) return;
+  async function keepRaw(key: string, raw: string): Promise<void> {
     for (let n = 1; ; n++) {
       const side = CORRUPT + key + (n > 1 ? `:${n}` : '');
-      const kept = await kv.getItem(side);
-      if (kept === raw) return;
-      if (kept == null) return kv.setItem(side, raw);
+      const kept = await read(side);
+      // 앞서 쓰다 실패한 것이 메모리에만 있을 수 있다
+      if (kept === raw) return mutate(async () => {});
+      if (kept == null) return setRaw(side, raw);
     }
   }
 
   async function beforeReplace(key: string): Promise<void> {
-    if (!damaged.has(key)) return;
-    await keepRaw(key);
+    const raw = damaged.get(key);
+    if (raw == null) return;
+    await keepRaw(key, raw);
     damaged.delete(key);
   }
 
   async function put(key: string, value: unknown): Promise<void> {
     await beforeReplace(key);
-    await kv.setItem(key, JSON.stringify(value));
+    await setRaw(key, encode(value));
   }
 
   async function writeIndex(next: string[]): Promise<void> {
+    indexUnsure = true;
     await put(K_INDEX, next);
     index = next;
+    indexUnsure = false;
   }
 
   /** 다음에 할 쓰기. 기록을 먼저 쓴다 */
@@ -187,12 +234,14 @@ export function createStorage() {
   const saveActive = (session: Session | null) =>
     write(K_ACTIVE, async () => {
       if (session) {
+        // 실패했다고 해도 적혔을 수 있으므로 쓰기 전에 바꿔 둔다
+        activeOnDisk = session.id;
         await put(K_ACTIVE, session);
       } else {
         await beforeReplace(K_ACTIVE);
-        await kv.removeItem(K_ACTIVE);
+        await remove([K_ACTIVE]);
+        activeOnDisk = null;
       }
-      activeOnDisk = session?.id ?? null;
     });
 
   // ---- 불러오기
@@ -202,41 +251,72 @@ export function createStorage() {
     if (raw == null) return fallback;
     const value = parse(raw);
     if (isReadable(key, value)) return value as T;
-    damaged.add(key);
+    damaged.set(key, raw);
     return fallback;
   }
 
-  /** 기록의 원본 값들. 하나를 읽다 실패해도 나머지는 읽는다. 실패한 것은 null이다 */
-  async function readSessions(ids: string[], keys: Set<string>): Promise<Map<string, string | null>> {
+  /** 기록의 원본 값들. 읽기가 거절된 것은 null이고 rejected에 들어간다 */
+  async function readSessions(indexed: string[], orphans: string[], keys: Set<string>): Promise<Map<string, string | null>> {
     const out = new Map<string, string | null>();
-    if (!ids.length) return out;
+    const readEach = async (ids: string[]) => {
+      for (const id of ids) out.set(id, await read(sessionKey(id)).catch(() => null));
+    };
     try {
-      for (const [key, raw] of await kv.multiGet(ids.map(sessionKey))) {
+      const pairs = indexed.length ? await kv.multiGet(indexed.map(sessionKey)) : [];
+      for (const [key, raw] of pairs) {
         out.set(key.slice(SESSION.length), raw);
         if (raw != null) rejected.delete(key);
       }
     } catch {
-      for (const id of ids) {
-        const key = sessionKey(id);
-        const raw = await read(key).catch(() => null);
-        out.set(id, raw);
-        if (raw == null && keys.has(key)) rejected.add(key);
-      }
+      // 어느 것이 거절됐는지 알 수 없다. 목록에 있는데 값이 나오지 않는 것을 거절된 것으로 본다
+      for (const id of indexed) if (keys.has(sessionKey(id))) rejected.add(sessionKey(id));
+      await readEach(indexed);
     }
-    // 읽기가 거절됐고 값을 하나도 얻지 못했으면 기록이 손상된 것이 아니라 저장소를 읽을 수 없는 것이다
-    if ([...out.values()].every((raw) => raw == null) && ids.some((id) => rejected.has(sessionKey(id)))) throw new Error('기록을 하나도 읽지 못했습니다');
+    await readEach(orphans);
     return out;
   }
 
+  /**
+   * 읽기가 거절된 기록이 있으면 처음에는 불러오기를 실패로 하고, 앱을 다시 켜도 거절될 때만 그 기록을 빼고 시작한다.
+   * 거절된 키는 K_REJECTED에 적어 둔다. 이 키는 거절이 생기기 전에 만들어 둔 긴 값이라 고쳐 써도 목록 파일을 새로 쓰지 않는다.
+   */
+  async function checkRejected(ids: string[], raws: Map<string, string | null>, canNote: boolean): Promise<void> {
+    const now = ids.map(sessionKey).filter((k) => rejected.has(k));
+    const before = rejectedBefore ?? new Set<string>();
+    if (canNote && (now.length !== before.size || now.some((k) => !before.has(k)))) {
+      // mutate를 거치면 목록 파일을 쓸 수 있으므로 바로 쓴다. 적지 못하면 다음에도 한 번 더 기회를 줄 뿐이다
+      await kv.setItem(K_REJECTED, encode(now)).catch(() => {});
+    }
+    // 여러 기록을 하나도 읽지 못했으면 기록이 손상된 것이 아니라 저장소를 읽을 수 없는 것이다
+    const none = ids.length > 1 && [...raws.values()].every((raw) => raw == null);
+    if (now.some((k) => !before.has(k)) || (now.length && none)) throw new Error('읽지 못한 기록이 있습니다');
+  }
+
   async function load(): Promise<Loaded> {
+    // 거절된 값을 아직 읽을 수 없으면 아무것도 쓰지 않고 멈춘다. 아이폰에서는 앱을 다시 켜야 읽을 수 있다
+    for (const key of [...rejected]) if (!rejectedBefore?.has(key)) await read(key);
+    // 끊긴 가져오기에서 실패한 쓰기가 있으면 저장소의 상태부터 확실히 한다
+    await sync();
+
     let keys = new Set(await kv.getAllKeys());
     if (keys.has(K_RESTORE)) {
-      await applyRestore();
+      await applyRestore(keys);
       keys = new Set(await kv.getAllKeys());
-    } else {
-      // 다 써 두지 못하고 끊긴 가져오기의 흔적. 지우지 못해도 기록에는 영향이 없다
-      const staged = [...keys].filter((k) => k.startsWith(STAGED));
-      if (staged.length) await kv.multiRemove(staged).catch(() => {});
+    }
+    // 다 써 두지 못하고 끊긴 가져오기의 흔적. 지우지 못해도 기록에는 영향이 없다
+    await remove([...keys].filter((k) => k.startsWith(STAGED))).catch(() => {});
+
+    // 값을 읽기 전에 만들어 둔다(checkRejected)
+    let canNote = keys.has(K_REJECTED);
+    if (!canNote && !rejected.size) {
+      canNote = await setRaw(K_REJECTED, encode([])).then(
+        () => true,
+        () => false,
+      );
+    }
+    if (!rejectedBefore) {
+      const list = parse((await kv.getItem(K_REJECTED).catch(() => null)) ?? '[]');
+      rejectedBefore = new Set(Array.isArray(list) ? list : []);
     }
 
     damaged.clear();
@@ -249,15 +329,24 @@ export function createStorage() {
     const legacy = parse((await read('routines')) ?? '[]');
 
     // 색인에서 빠진 기록도 키를 훑어 되찾는다
-    const ids = [...new Set([...savedIndex, ...[...keys].filter((k) => k.startsWith(SESSION)).map((k) => k.slice(SESSION.length))])];
+    const indexed = [...new Set(savedIndex)];
+    const orphans = [...keys].filter((k) => k.startsWith(SESSION)).map((k) => k.slice(SESSION.length)).filter((id) => !indexed.includes(id));
+    const raws = await readSessions(indexed, orphans, keys);
+    await checkRejected([...indexed, ...orphans], raws, canNote);
+    const ids: string[] = [];
     const sessions: Session[] = [];
-    for (const [id, raw] of await readSessions(ids, keys)) {
+    for (const [id, raw] of raws) {
+      const key = sessionKey(id);
+      // 색인에도 없고 값도 없이 키만 남은 것은 지우다 끊긴 기록이다(아이폰은 값을 먼저 지우고 목록을 쓴다)
+      if (raw == null && !rejected.has(key) && orphans.includes(id) && !damaged.has(K_INDEX)) continue;
+      ids.push(id);
       const value = raw == null ? undefined : parse(raw);
-      if (isReadable(sessionKey(id), value)) sessions.push(value as Session);
-      else if (raw != null) damaged.add(sessionKey(id));
+      if (isReadable(key, value)) sessions.push(value as Session);
+      else if (raw != null) damaged.set(key, raw);
     }
 
     index = ids;
+    indexUnsure = false;
     activeOnDisk = active?.id ?? null;
     open = true;
     if (ids.length !== savedIndex.length || damaged.has(K_INDEX)) write(K_INDEX, () => writeIndex(index));
@@ -298,52 +387,61 @@ export function createStorage() {
       [K_INDEX, ids],
     ];
     for (const part of chunks(values)) {
-      await kv.multiSet(part.map(([key, value]): [string, string] => [STAGED + key, JSON.stringify(value)]));
+      await setMany(part.map(([key, value]): [string, string] => [STAGED + key, encode(value)]));
     }
     // 읽지 못한 기록은 지우기 전에 원본을 따로 남겨야 하므로 함께 적어 둔다
-    const broken = [...damaged, ...rejected].filter((k) => k.startsWith(SESSION));
+    const broken = [...damaged.keys(), ...rejected].filter((k) => k.startsWith(SESSION));
+    // 써 두는 사이에 기록이 바뀌었으면 가져오지 않는다
+    if (pending.size) throw new Error('저장하지 못한 내용이 있습니다');
     try {
-      await kv.setItem(K_RESTORE, JSON.stringify({ ids, broken }));
+      await setRaw(K_RESTORE, encode({ ids, broken }));
     } catch (e) {
       // 실패했다고 해도 적혔을 수 있다. 확실히 지우지 못하면 어느 쪽인지 모르므로 쓰기를 막고 다시 불러오게 한다
       open = false;
-      await kv.removeItem(K_RESTORE);
+      await remove([K_RESTORE]);
       open = true;
       throw e;
     }
   }
 
   /** 몇 번을 다시 해도 결과가 같다 */
-  async function applyRestore(): Promise<void> {
-    // 예전 기록에 하려던 쓰기는 버린다. 진행 중인 운동은 백업과 상관없으므로 남긴다
-    for (const slot of [...pending.keys()]) if (slot !== K_ACTIVE) pending.delete(slot);
-    const plan = JSON.parse((await read(K_RESTORE)) ?? '') as { ids: string[]; broken: string[] };
+  async function applyRestore(keys: Set<string>): Promise<void> {
+    const raw = await read(K_RESTORE);
+    // 키만 있고 값이 없으면 다 옮기고 이 표시를 지우다 끊긴 것이다
+    if (raw == null) return;
+    const plan = JSON.parse(raw) as { ids: string[]; broken: string[] };
     const moving = [...plan.ids.map(sessionKey), K_SETTINGS, K_CUSTOM, K_PROGRAMS, K_INDEX];
 
     const stuck = new Set<string>();
     for (const key of [...plan.broken, K_SETTINGS, K_CUSTOM, K_PROGRAMS, K_INDEX]) {
-      let raw: string | null;
+      let old: string | null;
       try {
-        raw = await read(key);
+        old = damaged.get(key) ?? (await read(key));
       } catch {
         // 원본을 읽을 수 없으면 옮겨 둘 수도 없으니 지우지 않는다
         stuck.add(key);
+        rejected.delete(key);
         continue;
       }
-      if (raw != null && !isReadable(key, parse(raw))) await keepRaw(key);
+      if (old != null && !isReadable(key, parse(old))) await keepRaw(key, old);
     }
 
     const keep = new Set(moving);
-    const old = (await kv.getAllKeys()).filter((k) => k.startsWith(SESSION) && !keep.has(k) && !stuck.has(k));
-    if (old.length) await kv.multiRemove(old);
-    for (const part of chunks(moving)) {
+    await remove([...keys].filter((k) => k.startsWith(SESSION) && !keep.has(k) && !stuck.has(k)));
+    for (const part of chunks(moving.map((k) => STAGED + k))) {
       // 없는 것은 끊기기 전에 이미 옮긴 것이다
-      const staged = (await kv.multiGet(part.map((k) => STAGED + k))).filter((p): p is [string, string] => p[1] != null);
+      const staged = (
+        await kv.multiGet(part).catch((e) => {
+          // 다시 시도할 때 거절된 것을 이미 옮긴 것으로 잘못 알지 않게 한다
+          for (const k of part) if (keys.has(k)) rejected.add(k);
+          throw e;
+        })
+      ).filter((p): p is [string, string] => p[1] != null);
       if (!staged.length) continue;
-      await kv.multiSet(staged.map(([k, raw]): [string, string] => [k.slice(STAGED.length), raw]));
-      await kv.multiRemove(staged.map(([k]) => k));
+      await setMany(staged.map(([k, value]): [string, string] => [k.slice(STAGED.length), value]));
+      await remove(staged.map(([k]) => k));
     }
-    await kv.removeItem(K_RESTORE);
+    await remove([K_RESTORE]);
   }
 
   return {
@@ -357,23 +455,22 @@ export function createStorage() {
     restore: (data: BackupFile): Promise<Loaded> =>
       inLine(async () => {
         if (!open) throw new Error('기록을 불러온 뒤에 가져올 수 있습니다.');
+        // 저장하지 못한 것(방금 끝낸 운동일 수 있다)을 백업으로 덮으면 말없이 사라진다
+        await flush();
+        if (pending.size) throw new Error('아직 저장하지 못한 내용이 있어 가져올 수 없습니다. 저장된 뒤에 다시 해 주세요.');
         try {
           await stageRestore(data);
         } catch (e) {
           console.error('백업 저장 실패', e);
           if (!open) throw new Error('백업을 가져오다 멈췄습니다. 다시 시도해 주세요.');
           const staged = (await kv.getAllKeys().catch(() => [])).filter((k) => k.startsWith(STAGED));
-          if (staged.length) await kv.multiRemove(staged).catch(() => {});
+          await remove(staged).catch(() => {});
           throw new Error('백업을 저장하지 못했습니다. 지금 기록은 그대로입니다.');
         }
         // 여기부터는 새 기록이다. 옮기는 데 실패하면 쓰기를 막은 채로 두고 다시 불러올 때 이어서 한다
         open = false;
         try {
-          await applyRestore();
-          const loaded = await load();
-          // 버린 쓰기 때문에 켜져 있던 저장 실패 표시를 맞춘다
-          void inLine(flush);
-          return loaded;
+          return await load();
         } catch (e) {
           console.error('백업 적용 실패', e);
           open = false;
@@ -404,14 +501,14 @@ export function createStorage() {
     saveSession: (session: Session) =>
       write(sessionKey(session.id), async () => {
         await put(sessionKey(session.id), session);
-        if (!index.includes(session.id)) await writeIndex([session.id, ...index]);
+        if (indexUnsure || !index.includes(session.id)) await writeIndex([...new Set([session.id, ...index])]);
       }),
 
     /** 색인에서 먼저 뺀다. 사이에 앱이 꺼지면 그 기록 하나가 되살아날 뿐이다 */
     removeSession: (id: string) =>
       write(sessionKey(id), async () => {
-        if (index.includes(id)) await writeIndex(index.filter((x) => x !== id));
-        await kv.removeItem(sessionKey(id));
+        if (indexUnsure || index.includes(id)) await writeIndex(index.filter((x) => x !== id));
+        await remove([sessionKey(id)]);
       }),
   };
 }
