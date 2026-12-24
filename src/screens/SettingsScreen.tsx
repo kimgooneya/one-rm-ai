@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Chip, Icon, Num, Sheet, Title, confirm, notify, s } from '../components/ui';
 import { DurationWheels, StepWheels } from '../components/Wheel';
-import { exportBackup, pickBackup } from '../lib/backup';
+import { exportCsv, pickBackup } from '../lib/backup';
+import { sessionsToCsv } from '../lib/csv';
 import { fmtDuration, fmtNum } from '../lib/format';
 import { weightStepFor } from '../lib/plan';
-import { latestBody } from '../lib/profile';
+import { dateKeyOf, fmtDateKey, latestBody } from '../lib/profile';
 import { withDefaultRestTarget } from '../lib/rest';
+import { useBackupExport } from '../lib/useBackupExport';
 import { useStore } from '../store';
 import { c, themed } from '../theme';
 import { ThemeSetting } from '../types';
@@ -18,7 +20,8 @@ const THEMES: [ThemeSetting, string][] = [
 ];
 
 export function SettingsScreen(props: { onOpenProfile: () => void }) {
-  const { settings, setSettings, sessions, buildBackup, restoreBackup, active } = useStore();
+  const { settings, setSettings, sessions, restoreBackup, active, exerciseById, exerciseName } = useStore();
+  const exportAll = useBackupExport();
   const [busy, setBusy] = useState(false);
   const bodyWeight = latestBody(settings.bodyLog, 'weight');
   const [sheet, setSheet] = useState<'step' | 'rest' | null>(null);
@@ -104,11 +107,25 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
       </Group>
 
       <Group title="백업" right={`기록 ${sessions.length}개`}>
-      <Row label="기록 내보내기" disabled={busy} onPress={() => run(() => exportBackup(buildBackup()))} />
+      <Row label="기록 내보내기" disabled={busy} onPress={() => run(exportAll)}>
+        {settings.lastBackupAt != null ? (
+          <Text style={s.sub}>
+            내보낸 날 <Num style={st.value}>{fmtDateKey(dateKeyOf(settings.lastBackupAt))}</Num>
+          </Text>
+        ) : (
+          <Text style={s.sub}>내보낸 적 없음</Text>
+        )}
+      </Row>
       <Row label="백업 파일에서 가져오기" disabled={busy || !!active} onPress={onImport} />
+      <Row
+        label="CSV로 내보내기"
+        disabled={busy || sessions.length === 0}
+        onPress={() => run(() => exportCsv(sessionsToCsv(sessions, settings.unit, exerciseById, exerciseName)))}
+      />
       </Group>
       <Text style={[s.hint, { marginTop: 12, lineHeight: 18 }]}>
         기록은 이 기기에만 저장됩니다. 앱을 지우거나 기기를 바꾸면 사라지므로 주기적으로 파일로 내보내 두세요.
+        내보낸 파일을 실제로 저장했는지는 앱이 알 수 없습니다. CSV는 표 계산 앱에서 보는 용도이고 다시 가져올 수 없습니다.
         {active ? ' 가져오기는 진행 중인 운동을 끝낸 뒤에 할 수 있습니다.' : ''}
       </Text>
 

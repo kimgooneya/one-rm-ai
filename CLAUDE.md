@@ -47,7 +47,13 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/storage.ts`는 AsyncStorage에 세션마다 별도 키(`session:<id>`)로 저장하고 `sessionIndex`에 id 목록을 둔다. 안드로이드는 키 하나의 값이 약 2MB를 넘으면 읽지 못하므로 전체 기록을 한 키에 넣지 않는다.
 
-`Session`이나 `SetEntry`에 필드를 추가하면 이미 저장된 기록과 백업 파일(`src/lib/backup.ts`의 `parseBackup`)에는 그 필드가 없다는 점을 처리해야 한다.
+`Session`이나 `SetEntry`에 필드를 추가하면 이미 저장된 기록과 백업 파일(`src/lib/backupFile.ts`의 `parseBackup`)에는 그 필드가 없다는 점을 처리해야 한다. 새 필드의 모양도 `parseBackup`에서 확인한다.
+
+백업 파일은 `src/lib/backupFile.ts`의 순수 함수 `parseBackup`이 읽는다(테스트는 `tests/backupFile.test.ts`). 없는 항목은 기본값으로 채우고, 있는데 모양이 틀린 항목이 하나라도 있으면 기록을 버리지 않고 파일 전체를 거절한다. 앱이 아는 것(`BACKUP_VERSION`)보다 높은 `version`도 거절한다. 형식을 바꿀 때는 번호를 올리고 `MIGRATIONS`에 옮기는 함수를 더한다. 파일을 고르고 공유하는 일은 `backup.ts`가 한다.
+
+백업을 내보내면 `useBackupExport`가 `Settings.lastBackupAt`에 시각을 적는다. 공유 창은 파일을 실제로 저장했는지 알려 주지 않으므로 화면에는 "저장"이 아니라 "내보낸 날"이라고 쓴다. 홈에 내보내라는 줄을 띄울지는 `src/lib/backupReminder.ts`가 정한다(테스트는 `tests/backupReminder.test.ts`).
+
+`src/lib/csv.ts`는 완료한 세트마다 한 줄인 CSV를 오래된 기록부터 만드는 순수 함수다(테스트는 `tests/csv.test.ts`). 사용자가 적은 글자는 `textCell`을 거쳐 수식으로 실행되지 않게 한다. CSV는 다시 가져올 수 없으므로 내보내도 `lastBackupAt`을 바꾸지 않는다.
 
 ### 계산
 
