@@ -47,6 +47,14 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/storage.ts`는 AsyncStorage에 세션마다 별도 키(`session:<id>`)로 저장하고 `sessionIndex`에 id 목록을 둔다. 안드로이드는 키 하나의 값이 약 2MB를 넘으면 읽지 못하므로 전체 기록을 한 키에 넣지 않는다.
 
+기록이 말없이 사라지지 않게 `storage.ts`가 지키는 규칙이다(테스트는 `tests/storage.test.ts`, 쓰기마다 끊어 본다). 저장 형식을 바꿀 때 함께 지킨다.
+
+- 불러오기에 실패하면 아무것도 쓰지 않고 다시 시도하는 화면(`StorageNotice.tsx`의 `LoadFailed`)만 보여 준다. `ready`는 불러오기에 성공해야 true가 된다.
+- 색인은 `storage.ts`가 관리한다. 읽지 못한 기록의 id는 색인에 남기고 값도 지우지 않으며, 몇 건인지 화면에 알린다. 색인에 없는 `session:` 키는 불러올 때 되찾는다. 그래서 지울 때는 색인에서 먼저 뺀다.
+- 읽지 못한 값이 든 키에 새 값을 쓸 때는 원본을 `corrupt:<키>`에 먼저 남긴다.
+- 읽기와 쓰기는 한 줄로 차례로 한다. 실패한 쓰기는 버리지 않고 다음 쓰기나 `retry` 때 다시 하며, 그동안 화면 위에 알린다. 운동을 끝낼 때는 기록이 저장된 뒤에만 `activeSession`을 비우고, 둘 다 남아 있으면 불러올 때 기록 쪽을 쓴다.
+- 백업 가져오기는 새 값을 모두 `restore:<키>`에 쓴 뒤 `restoreCommit`을 쓰고 제자리로 옮긴다. `restoreCommit`이 있으면 불러올 때 옮기기를 이어서 끝내고, 없으면 `restore:` 키를 버린다. 저장하는 키를 늘리면 `stageRestore`와 `applyRestore`에도 넣는다.
+
 `Session`이나 `SetEntry`에 필드를 추가하면 이미 저장된 기록과 백업 파일(`src/lib/backupFile.ts`의 `parseBackup`)에는 그 필드가 없다는 점을 처리해야 한다. 새 필드의 모양도 `parseBackup`에서 확인한다.
 
 백업 파일은 `src/lib/backupFile.ts`의 순수 함수 `parseBackup`이 읽는다(테스트는 `tests/backupFile.test.ts`). 없는 항목은 기본값으로 채우고, 있는데 모양이 틀린 항목이 하나라도 있으면 기록을 버리지 않고 파일 전체를 거절한다. 앱이 아는 것(`BACKUP_VERSION`)보다 높은 `version`도 거절한다. 형식을 바꿀 때는 번호를 올리고 `MIGRATIONS`에 옮기는 함수를 더한다. 파일을 고르고 공유하는 일은 `backup.ts`가 한다.

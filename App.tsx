@@ -18,6 +18,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { StatsScreen } from './src/screens/StatsScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
+import { LoadFailed, StorageNotice } from './src/components/StorageNotice';
 import { Icon, IconName, Num, useNow } from './src/components/ui';
 import { isPaused, sessionDurationSec } from './src/lib/duration';
 import { fmtDuration } from './src/lib/format';
@@ -63,7 +64,7 @@ function ActiveBar({ session, onPress }: { session: Session; onPress: () => void
 }
 
 function Root() {
-  const { ready, active, settings, exerciseName } = useStore();
+  const { ready, loadFailed, active, settings, exerciseName } = useStore();
   // 숫자 전용 글꼴. 불러오지 못해도 시스템 글꼴로 계속 쓸 수 있게 오류는 막지 않는다
   const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
   const [tab, setTab] = useState<Tab>('home');
@@ -102,6 +103,9 @@ function Root() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, restEnd]);
+
+  // 불러오지 못한 것을 빈 앱으로 보여 주면 첫 실행 화면이 설정을 덮는다
+  if (loadFailed) return <LoadFailed />;
 
   if (!ready || (!fontsLoaded && !fontError)) {
     return (
@@ -191,6 +195,7 @@ function Root() {
 
   return (
     <KeyboardAvoidingView style={st.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <StorageNotice />
       {body}
     </KeyboardAvoidingView>
   );
