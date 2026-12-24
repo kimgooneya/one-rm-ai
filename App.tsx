@@ -19,10 +19,11 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { StatsScreen } from './src/screens/StatsScreen';
 import { WelcomeScreen } from './src/screens/WelcomeScreen';
 import { WorkoutScreen } from './src/screens/WorkoutScreen';
+import { LoadFailed, StorageNotice } from './src/components/StorageNotice';
 import { Icon, IconName, Num, useNow } from './src/components/ui';
 import { isPaused, sessionDurationSec } from './src/lib/duration';
 import { fmtDuration } from './src/lib/format';
-import { restEndsAt, restState, restTargetFor } from './src/lib/rest';
+import { restEndsAt, restState, restTargetOf } from './src/lib/rest';
 import { syncRestActivity } from './src/lib/restActivity';
 import { scheduleRestNotification } from './src/lib/restNotification';
 import { StoreProvider, useStore } from './src/store';
@@ -65,7 +66,7 @@ function ActiveBar({ session, onPress }: { session: Session; onPress: () => void
 }
 
 function Root() {
-  const { ready, active, settings, exerciseName } = useStore();
+  const { ready, loadFailed, active, settings, exerciseName } = useStore();
   // 숫자 전용 글꼴. 불러오지 못해도 시스템 글꼴로 계속 쓸 수 있게 오류는 막지 않는다
   const [fontsLoaded, fontError] = useFonts({ BarlowCondensed_600SemiBold, BarlowCondensed_700Bold });
   const [tab, setTab] = useState<Tab>('home');
@@ -93,17 +94,22 @@ function Root() {
   // 같은 시각까지 줄어드는 실시간 현황(다이내믹 아일랜드, 잠금 화면)도 함께 띄운다.
   // 세트를 완료하거나 휴식 시간을 바꾸면 다시 맞추고, 휴식 중지를 누르거나 운동을 끝내면 거둔다
   const restEnd = restEndsAt(active, settings);
+  const rest = active ? restState(active, 0) : null;
+  // 묶음의 한 바퀴 뒤에는 묶은 운동을 모두 적는다
+  const ids = rest?.exerciseIds ?? [];
+  const name = ids.map(exerciseName).join(' + ');
   useEffect(() => {
     if (!ready) return;
-    const rest = active ? restState(active, 0) : null;
-    const id = rest?.exerciseId ?? null;
-    const detail = `휴식 ${fmtDuration(restTargetFor(settings, id))}`;
-    scheduleRestNotification(restEnd, id ? `${exerciseName(id)} · ${detail}` : '');
+    const detail = `휴식 ${fmtDuration(restTargetOf(settings, ids))}`;
+    scheduleRestNotification(restEnd, name ? `${name} · ${detail}` : '');
     syncRestActivity(
-      restEnd != null && rest?.since != null && id ? { startedAt: rest.since, endsAt: restEnd, name: exerciseName(id), detail } : null,
+      restEnd != null && rest?.since != null && name ? { startedAt: rest.since, endsAt: restEnd, name, detail } : null,
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, restEnd]);
+  }, [ready, restEnd, name]);
+
+  // 불러오지 못한 것을 빈 앱으로 보여 주면 첫 실행 화면이 설정을 덮는다
+  if (loadFailed) return <LoadFailed />;
 
   if (!ready || (!fontsLoaded && !fontError)) {
     return (
@@ -195,6 +201,7 @@ function Root() {
 
   return (
     <KeyboardAvoidingView style={st.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <StorageNotice />
       {body}
     </KeyboardAvoidingView>
   );

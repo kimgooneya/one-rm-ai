@@ -47,7 +47,23 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/storage.ts`는 AsyncStorage에 세션마다 별도 키(`session:<id>`)로 저장하고 `sessionIndex`에 id 목록을 둔다. 안드로이드는 키 하나의 값이 약 2MB를 넘으면 읽지 못하므로 전체 기록을 한 키에 넣지 않는다.
 
-`Session`이나 `SetEntry`에 필드를 추가하면 이미 저장된 기록과 백업 파일(`src/lib/backup.ts`의 `parseBackup`)에는 그 필드가 없다는 점을 처리해야 한다.
+기록이 말없이 사라지지 않게 `storage.ts`가 지키는 규칙이다(테스트는 `tests/storage.test.ts`. `tests/asyncStorageFakes.ts`의 웹과 아이폰 저장소 둘 다에서 단계마다 실패시키고 끊어 본다). 저장 형식을 바꿀 때 함께 지킨다.
+
+- 불러오기에 실패하면 아무것도 쓰지 않고 다시 시도하는 화면(`StorageNotice.tsx`의 `LoadFailed`)만 보여 준다. `ready`는 불러오기에 성공해야 true가 된다.
+- 색인은 `storage.ts`가 관리한다. 읽지 못한 기록의 id는 색인에 남기고 값도 지우지 않으며, 몇 건인지 화면에 알린다. 색인에 없는 `session:` 키는 불러올 때 되찾는다. 그래서 지울 때는 색인에서 먼저 뺀다.
+- 읽지 못한 값이 든 키에 새 값을 쓸 때는 원본을 `corrupt:<키>`에 먼저 남긴다.
+- 읽기와 쓰기는 한 줄로 차례로 한다. 실패한 쓰기는 버리지 않고 다음 쓰기나 `retry` 때 다시 하며, 그동안 화면 위에 알린다. 운동을 끝낼 때는 기록이 저장된 뒤에만 `activeSession`을 비우고, 둘 다 남아 있으면 불러올 때 기록 쪽을 쓴다.
+- 백업 가져오기는 새 값을 모두 `restore:<키>`에 쓴 뒤 `restoreCommit`을 쓰고 제자리로 옮긴다. `restoreCommit`이 있으면 불러올 때 옮기기를 이어서 끝내고, 없으면 `restore:` 키를 버린다. 저장하는 키를 늘리면 `stageRestore`와 `applyRestore`에도 넣는다. 저장하지 못한 내용이 남아 있으면 먼저 저장해 보고, 안 되면 가져오기를 거절한다.
+- 아이폰의 AsyncStorage는 쓰기에 실패한 뒤 같은 쓰기를 다시 하면 저장하지 않고도 성공했다고 할 수 있다. 저장소를 바꾸는 일은 반드시 `mutate`(`setRaw`, `setMany`, `remove`)를 거치고, 값은 `encode`로 1024자보다 길게 만들어 쓴다(까닭은 `storage.ts`의 주석).
+- 아이폰은 읽기가 한 번 거절된 키를 메모리의 목록에서 빼므로, 그 뒤에 무엇이든 쓰면 그 값을 영영 찾을 수 없다. 그래서 기록의 읽기가 거절되면 쓰지 않고 앱을 다시 켜게 하고, 다시 켜도 거절되는 기록만(`rejectedReads`에 적어 둔다) 읽지 못한 것으로 두고 시작한다.
+
+`Session`이나 `SetEntry`에 필드를 추가하면 이미 저장된 기록과 백업 파일(`src/lib/backupFile.ts`의 `parseBackup`)에는 그 필드가 없다는 점을 처리해야 한다. 새 필드의 모양도 `parseBackup`에서 확인한다.
+
+백업 파일은 `src/lib/backupFile.ts`의 순수 함수 `parseBackup`이 읽는다(테스트는 `tests/backupFile.test.ts`). 없는 항목은 기본값으로 채우고, 있는데 모양이 틀린 항목이 하나라도 있으면 기록을 버리지 않고 파일 전체를 거절한다. 앱이 아는 것(`BACKUP_VERSION`)보다 높은 `version`도 거절한다. 형식을 바꿀 때는 번호를 올리고 `MIGRATIONS`에 옮기는 함수를 더한다. 파일을 고르고 공유하는 일은 `backup.ts`가 한다.
+
+백업을 내보내면 `useBackupExport`가 `Settings.lastBackupAt`에 시각을 적는다. 공유 창은 파일을 실제로 저장했는지 알려 주지 않으므로 화면에는 "저장"이 아니라 "내보낸 날"이라고 쓴다. 홈에 내보내라는 줄을 띄울지는 `src/lib/backupReminder.ts`가 정한다(테스트는 `tests/backupReminder.test.ts`).
+
+`src/lib/csv.ts`는 완료한 세트마다 한 줄인 CSV를 오래된 기록부터 만드는 순수 함수다(테스트는 `tests/csv.test.ts`). 사용자가 적은 글자는 `textCell`을 거쳐 수식으로 실행되지 않게 한다. CSV는 다시 가져올 수 없으므로 내보내도 `lastBackupAt`을 바꾸지 않는다.
 
 ### 계산
 
@@ -55,7 +71,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 추정 1RM과 1RM 대비 무게는 같은 RPE 표(`RPE_PCT`, 횟수와 RPE에 따른 1RM 대비 %)를 쓴다. `e1rm`은 무게를 표의 비율로 나누고 `weightFor`는 곱하므로 서로 되돌려진다. 통계 탭의 "1RM 대비 무게"가 `weightFor`를 쓴다.
 
-운동별 합계(세트 수, 볼륨, 평균 휴식)는 `entrySummary`가 운동 하나를, `periodSummary`가 기간(`periodRange`의 주·달·해)을 계산한다. 기록 상세는 운동 이름 아래에, 통계 탭은 "기간별 합계"에 보여 준다. 평균 휴식은 본운동 세트 앞에서 잰 `restSec`의 평균이고, 그 운동의 첫 세트 앞 휴식은 앞 운동에서 넘어온 시간이라 뺀다.
+운동별 합계(세트 수, 볼륨, 평균 휴식)는 `entrySummary`가 운동 하나를, `periodSummary`가 기간(`periodRange`의 주·달·해)을 계산한다. 기록 상세는 운동 이름 아래에, 통계 탭은 "기간별 합계"에 보여 준다. 평균 휴식은 본운동 세트 앞에서 잰 `restSec`의 평균이고, 그 운동의 첫 세트 앞 휴식은 앞 운동에서 넘어온 시간이라 뺀다. `restSec`은 직전 세트를 완료한 뒤 이 세트를 완료할 때까지의 시간이고, 묶음의 같은 바퀴 안에서 넘어온 세트에는 적지 않는다(null). 그래서 묶은 운동의 평균 휴식에도 한 바퀴 뒤에 쉰 시간만 들어가고, 바퀴마다 먼저 한 운동 쪽에 잡힌다.
 
 통계 탭의 "추이"는 `trendSeries`가 최근 여러 기간(주 12개, 달 12개, 해 5개)의 볼륨, 세트 수, 휴식, 최고 추정 1RM을 구하고 `src/components/TrendChart.tsx`가 그린다. 범위(`TrendScope`)는 전체, 운동 하나, 큰 구분 하나, 자세한 부위 하나다. 차트는 한 장에 값 한 가지만 그리고, 막대나 점을 누르면 그 기간의 값과 앞 기록과의 차이(`trendDelta`)를 위에 크게 적는다.
 
@@ -65,7 +81,17 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 세트에는 목표 RPE(`plannedRpe`)와 수행 RPE(`rpe`)가 따로 있다. `overloadSuggestion`은 지난번 세트가 실패 없이 계획 횟수를 채우고 수행 RPE가 목표 RPE 이하였을 때만 올리고, 아니면 같은 무게와 그 까닭(`reason`)을 낸다. 목표가 있는데 수행 RPE를 적지 않은 세트도 올리지 않는다. 추정 1RM은 수행 RPE로만 계산한다.
 
-`src/lib/program.ts`는 프로그램(운동 묶음, `Program`)의 순수 함수 모음이다(테스트는 `tests/program.test.ts`). 프로그램이 정하는 것은 운동, 세트 수, 세트 유형, 목표 횟수, 목표 RPE, 선택으로 운동별 증량 폭이다. 프로그램의 무게는 그 운동의 기록이 없을 때만 쓰는 시작값이고, 기록이 있으면 `planFromProgram`이 운동마다 마지막 기록(`lastEntry`)에 `nextWeight`를 적용한 무게를 미리 채운다. `nextWeight`는 목표 횟수나 목표 RPE가 지난번과 다르면 `overloadSuggestion`의 무게를 RPE 표의 비율로 환산하고, 운동 중 추천 무게도 같은 함수를 쓴다. 증량 폭은 프로그램의 운동별 값(`ProgramItem.weightStep`, 0이면 올리지 않음)이 먼저고 없으면 설정의 기본 증량 폭이다(`plan.ts`의 `stepFor`). 운동 전 화면에서 프로그램을 여러 개 골라 합쳐 시작할 수 있고(`planFromPrograms`, 겹치는 운동은 한 번만), 기록에는 `programIds`와 운동마다 `programId`가 남는다. 운동 후 화면에서 반영하기로 한 프로그램 변경(`programChanges`)을 `finishSession`이 저장한다. 프로그램은 설정과 별도 키(`programs`)에 저장하고 백업에도 들어간다. 이 필드들은 예전 기록과 백업에는 없다. 프로그램을 "루틴"이라 부르고 그 루틴을 차례로 도는 순서를 "프로그램"이라 부르던 때가 있어서, 저장소와 백업을 읽을 때 `readPrograms`가 모양이 맞는 것만 고르고 예전 `routines` 키의 값을 이어받는다.
+`src/lib/program.ts`는 프로그램(운동 묶음, `Program`)의 순수 함수 모음이다(테스트는 `tests/program.test.ts`). 프로그램이 정하는 것은 운동, 세트 수, 세트 유형, 목표 횟수, 목표 RPE, 선택으로 운동별 증량 폭이다. 프로그램의 무게는 그 운동의 기록이 없을 때만 쓰는 시작값이고, 기록이 있으면 `planFromProgram`이 세트마다 그 세트를 마지막으로 한 기록에 `nextWeight`를 적용한 무게를 미리 채운다. `nextWeight`는 목표 횟수나 목표 RPE가 지난번과 다르면 `overloadSuggestion`의 무게를 RPE 표의 비율로 환산하고, 운동 중 추천 무게도 같은 함수를 쓴다. 증량 폭은 프로그램의 운동별 값(`ProgramItem.weightStep`, 0이면 올리지 않음)이 먼저고 없으면 설정의 기본 증량 폭이다(`plan.ts`의 `stepFor`). 운동 전 화면에서 프로그램을 여러 개 골라 합쳐 시작할 수 있고(`planFromPrograms`, 겹치는 운동은 한 번만), 기록에는 `programIds`와 운동마다 `programId`가 남는다. 운동 후 화면에서 반영하기로 한 프로그램 변경(`programChanges`)을 `finishSession`이 저장한다. 프로그램은 설정과 별도 키(`programs`)에 저장하고 백업에도 들어간다. 이 필드들은 예전 기록과 백업에는 없다. 프로그램을 "루틴"이라 부르고 그 루틴을 차례로 도는 순서를 "프로그램"이라 부르던 때가 있어서, 저장소와 백업을 읽을 때 `readPrograms`가 모양이 맞는 것만 고르고 예전 `routines` 키의 값을 이어받는다.
+
+지난 기록의 세트와 견줄 때는 줄 번호가 아니라 `src/lib/matchSets.ts`의 `matchPrevSets`를 쓴다(테스트는 `tests/matchSets.test.ts`, `tests/warmup.test.ts`). 기록에는 완료한 세트만 남아 건너뛴 세트가 있으면 줄이 밀리기 때문이다. 워밍업은 워밍업끼리, 본운동 세트는 본운동 세트끼리 목표(횟수, 본운동 세트는 유형과 목표 RPE까지)의 순서로 짝짓고, 목표가 같은 세트는 계획 무게(`plannedWeight`, 없으면 수행 무게)가 그때 예상한 무게와 가까운 쪽으로 정한다. 그래서 마지막 기록 하나가 아니라 `exerciseRecords`(그 운동의 기록들)를 받아, 빠짐없이 한 가장 최근 기록부터 차례로 따라온다. 지난번에 건너뛴 세트는 더 앞의 기록에서 찾고, 없으면 프로그램에 적힌 무게다. 백오프와 드롭은 다른 유형의 무게를 받지 않는다. 프로그램의 무게(`carriedWeights`)와 운동 중 화면의 "이전", 추천 무게, 휠의 시작값이 모두 이것을 쓴다.
+
+`src/lib/plates.ts`는 한쪽에 끼울 원판(`platesFor`)과 운동에 쓰는 바(`barbellFor`)를 구하는 순수 함수 모음이다(테스트는 `tests/plates.test.ts`). 바벨 운동인지는 `data/exercises.ts`의 `BARBELL_EXERCISES`가 정하고, 운동 중 화면의 운동 옵션에서 고친 값은 `Settings.barByExercise`에 저장된다. 기본 바 무게와 가진 원판은 `Settings.barWeight`, `Settings.plates`이고 없으면 단위별 기본값이다. 무게 단위를 바꾸면 `withoutBarWeights`로 이 숫자들을 지운다. `src/lib/warmup.ts`는 첫 본 세트 무게에서 워밍업 세트를 만든다(`warmupsFor`, `withWarmups`, 테스트는 `tests/warmup.test.ts`).
+
+오늘 몸 상태에 맞춘 제안은 순수 함수 파일 셋이고, 기준 숫자는 모두 `src/lib/autoregRules.ts`에 있다(고치면 `docs/project-notes.md`도 고친다). `autoreg.ts`의 `todayWeight`는 오늘 끝낸 세트로 다음 세트의 무게를 권하며, 결과가 `none`일 때만 운동 중 화면이 지난번 기준 추천(`nextWeight`)을 띄운다. 한도는 지금 칸의 무게가 아니라 계획값에서 재야 누를 때마다 더 움직이지 않는다. `condition.ts`는 컨디션이 나쁜 날과 그 밖의 날의 추정 1RM을 견주고(`ConditionSection.tsx`), `deload.ts`는 피로 신호가 겹칠 때 가벼운 주를 권한다(홈의 `DeloadRow.tsx`). 날마다의 추정 1RM을 견줄 때는 `calc.ts`의 `ratedOnly`로 RPE 없는 세트를 뺀다. 테스트는 `tests/autoreg.test.ts`, `tests/condition.test.ts`, `tests/deload.test.ts`다.
+
+`src/lib/digest.ts`는 사용자가 쓰는 AI 앱에 보낼 기록 요약(기간, 기록 하나)을 글로 만드는 순수 함수 모음이다(테스트는 `tests/digest.test.ts`). 숫자는 `calc.ts`와 `plan.ts`의 결과를 쓰고 여기서 새로 계산하는 규칙을 만들지 않는다. 메모와 통증은 기본으로 빼고, 운동 수와 메모 수에 상한을 둬 12주도 4,000자 안에 들게 한다. `src/components/DigestSheet.tsx`가 보낼 글을 그대로 보여 주고 공유 창을 띄우며, 통계 탭과 기록 상세에서 연다. 앱이 직접 보내는 곳은 없다.
+
+`src/lib/superset.ts`는 묶음(슈퍼세트)의 순수 함수 모음이다(테스트는 `tests/superset.test.ts`). 목록에서 이웃한 운동들이 같은 `groupId`(`ExerciseEntry`, `ProgramItem`)를 가지면 한 묶음이다. 짝이 없는 `groupId`는 묶지 않은 것과 같으므로 `groupId`를 직접 비교하지 말고 `groupRuns`로 읽는다(저장할 때 운동이 빠져 하나만 남은 기록이 있을 수 있다). 운동을 지우거나 다른 곳으로 복사할 때는 `regroup`으로 id를 새로 붙이고 하나만 남은 묶음을 푼다. 세트를 하는 순서는 `setSequence`, 한 바퀴는 `roundOf`가 정한다. 화면은 `components/GroupFrame.tsx`의 `GroupFrame`(왼쪽 줄)과 `GroupField`(운동 옵션의 묶기·풀기)를 쓴다.
 
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.
 
@@ -73,7 +99,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 운동 시간은 `src/lib/duration.ts`의 `sessionDurationSec`으로 구한다(테스트는 `tests/duration.test.ts`). 운동 중 화면의 일시 중지 버튼이 `Session.pausedAt`에 멈춘 시각을 적고, 다시 시작하면 멈춰 있던 시간을 `Session.pausedMs`에 더한다. 운동 시간은 끝난 시각에서 시작 시각과 `pausedMs`를 뺀 값이므로 화면에서 `endedAt - startedAt`을 직접 계산하지 않는다. 일시 중지하면 흐르던 휴식 타이머도 끝난다. 기록 수정 화면에서 운동 시간을 고치면 `withDuration`이 `endedAt`을 옮긴다.
 
-`src/lib/rest.ts`는 휴식 타이머의 순수 함수 모음이다(테스트는 `tests/rest.test.ts`). 휴식 시간은 운동마다 따로 둘 수 있고(`Settings.restByExercise`, 없으면 기본값 `restTargetSec`), 마지막으로 완료한 세트의 운동 것을 쓴다. 세트를 끝내면 운동 중 화면에 이 시간에서 줄어드는 타이머 창(`WorkoutScreen.tsx`의 `RestTimer`)이 뜬다. "휴식 중지"를 누르면 `Session.restStoppedAt`에 시각을 적어 타이머를 끝내고, 다음 세트를 완료하면 다시 시작한다. 운동 중 화면이 떠 있을 때의 알람 소리는 `src/lib/alarm.ts`(expo-audio)가 내고, 그 밖의 경우는 `App.tsx`가 휴식이 끝나는 시각에 맞춰 예약해 둔 로컬 알림(`src/lib/restNotification.ts`, expo-notifications)이 울린다. 웹에는 알림이 없어 `restNotification.web.ts`의 빈 함수를 쓴다.
+`src/lib/rest.ts`는 휴식 타이머의 순수 함수 모음이다(테스트는 `tests/rest.test.ts`). 휴식 시간은 운동마다 따로 둘 수 있고(`Settings.restByExercise`, 없으면 기본값 `restTargetSec`), 마지막으로 완료한 세트의 운동 것을 쓴다. 묶음은 한 바퀴를 다 돌아야 타이머가 흐르고 묶은 운동 중 가장 긴 시간을 쓴다(`restState`의 `exerciseIds`를 `restTargetOf`에 넘긴다). 세트를 끝내면 운동 중 화면에 이 시간에서 줄어드는 타이머 창(`WorkoutScreen.tsx`의 `RestTimer`)이 뜬다. "휴식 중지"를 누르면 `Session.restStoppedAt`에 시각을 적어 타이머를 끝내고, 다음 세트를 완료하면 다시 시작한다. 운동 중 화면이 떠 있을 때의 알람 소리는 `src/lib/alarm.ts`(expo-audio)가 내고, 그 밖의 경우는 `App.tsx`가 휴식이 끝나는 시각에 맞춰 예약해 둔 로컬 알림(`src/lib/restNotification.ts`, expo-notifications)이 울린다. 웹에는 알림이 없어 `restNotification.web.ts`의 빈 함수를 쓴다.
 
 아이폰에서는 같은 시각까지 줄어드는 실시간 현황(Live Activity)도 띄운다. `src/lib/restActivity.ios.tsx`(expo-widgets, `@expo/ui/swift-ui`)가 다이내믹 아일랜드와 잠금 화면의 모양을 정하고, `App.tsx`의 같은 effect가 `syncRestActivity`로 시작·갱신·종료한다. 웹과 안드로이드는 `restActivity.tsx`의 빈 함수를 쓴다(확장자가 `.ts`면 번들러가 `.ios.tsx`보다 먼저 골라 아이폰에서도 빈 함수가 된다). `'widget'` 지시어가 붙은 함수는 빌드 때 문자열로 바뀌어 위젯 확장에서 따로 실행되므로 함수 밖의 상수나 함수를 참조할 수 없다(필요한 값은 props로 넘긴다). 앱이 백그라운드에 있으면 현황을 고칠 수 없어서 휴식이 끝난 뒤의 모습은 `staleDate`와 `environment.isStale`로 정하는데, 시뮬레이터에서는 이 값이 바뀌지 않아 0:00만 남았다.
 

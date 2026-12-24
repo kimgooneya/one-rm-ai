@@ -1,5 +1,6 @@
 import { rpeRatio } from './calc';
 import { newId } from './format';
+import { regroup } from './superset';
 import type { ExerciseEntry, Session, SetEntry, Settings, Unit } from '../types';
 
 /**
@@ -37,18 +38,17 @@ export function plannedSet(source: SetEntry): SetEntry {
   };
 }
 
-/** 지난 기록의 운동 구성을 오늘의 계획으로 복사한다. 수행 여부, RPE, 휴식, 메모는 비운다 */
+/** 지난 기록의 운동 구성을 오늘의 계획으로 복사한다. 수행 여부, RPE, 휴식, 메모는 비우고 묶음은 이어받는다 */
 export function planFromSession(source: Session): ExerciseEntry[] {
-  return source.exercises
-    .filter((x) => x.sets.length > 0)
-    .map((x) => ({
-      id: newId(),
-      exerciseId: x.exerciseId,
-      variation: x.variation,
-      equipment: { ...x.equipment },
-      note: '',
-      sets: x.sets.map(plannedSet),
-    }));
+  return regroup(source.exercises.filter((x) => x.sets.length > 0)).map((x) => ({
+    id: newId(),
+    exerciseId: x.exerciseId,
+    variation: x.variation,
+    equipment: { ...x.equipment },
+    note: '',
+    sets: x.sets.map(plannedSet),
+    ...(x.groupId != null ? { groupId: x.groupId } : {}),
+  }));
 }
 
 /** 계획값이 있는 세트를 계획과 다르게 수행했는지 */
@@ -105,6 +105,11 @@ export function isOverTargetRpe(s: SetEntry): boolean {
   return s.plannedRpe != null && s.rpe != null && s.rpe > s.plannedRpe;
 }
 
+/** 계획한 횟수를 채우지 못했는지. 계획 횟수가 없으면 채운 것으로 본다 */
+export function isRepsShort(s: SetEntry): boolean {
+  return s.plannedReps != null && (s.reps ?? 0) < s.plannedReps;
+}
+
 /** 무게를 올리지 않는 까닭: 실패, 횟수 미달, 목표 RPE 초과, 목표가 있는데 RPE를 적지 않음 */
 export type HoldReason = 'failed' | 'reps' | 'rpe' | 'norpe';
 
@@ -128,7 +133,7 @@ export function overloadSuggestion(
   if (!prev || !prev.done || prev.type === 'warmup' || prev.weight == null || prev.weight <= 0) return null;
   const reason: HoldReason | null = prev.failed
     ? 'failed'
-    : prev.plannedReps != null && (prev.reps ?? 0) < prev.plannedReps
+    : isRepsShort(prev)
       ? 'reps'
       : prev.plannedRpe == null
         ? null

@@ -58,7 +58,10 @@ export interface SetEntry {
   rpe: number | null;
   done: boolean;
   completedAt: number | null;
-  /** 직전 세트 완료 후 이 세트 완료까지 걸린 시간(초). 자동 기록 */
+  /**
+   * 직전 세트 완료 후 이 세트 완료까지 걸린 시간(초). 자동 기록.
+   * 묶음(슈퍼세트)에서 같은 바퀴의 앞 운동에서 바로 넘어온 세트는 쉰 것이 아니라서 null이다
+   */
   restSec: number | null;
   tempo: string;
   failed: boolean;
@@ -94,6 +97,8 @@ export interface ExerciseEntry {
   programId?: string;
   /** 프로그램에서 이 운동에 따로 정한 증량 폭. 없으면 설정의 기본 증량 폭을 쓴다 */
   weightStep?: number;
+  /** 묶음(슈퍼세트). 이웃한 운동들이 같은 값을 가지면 한 묶음이다(lib/superset.ts). 짝이 없으면 묶지 않은 것과 같다. 예전 기록에는 없다 */
+  groupId?: string;
 }
 
 /** 운동 시작 전 입력 */
@@ -150,6 +155,8 @@ export interface ProgramItem {
   sets: ProgramSet[];
   /** 이 운동의 증량 폭. 없으면 설정의 기본 증량 폭, 0이면 올리지 않는다 */
   weightStep?: number;
+  /** 묶음(슈퍼세트). ExerciseEntry의 groupId와 같은 규칙이다. 예전 프로그램에는 없다 */
+  groupId?: string;
 }
 
 /** 운동 묶음 하나. "상체", "팔", "Day 1" */
@@ -160,6 +167,9 @@ export interface Program {
 }
 
 export type Unit = 'kg' | 'lb';
+
+/** 운동에 쓰는 바: 설정의 기본 바, 바벨 아님, 또는 따로 정한 바 무게 */
+export type BarSetting = 'default' | 'none' | number;
 
 export interface Settings {
   unit: Unit;
@@ -178,6 +188,12 @@ export interface Settings {
   theme?: ThemeSetting;
   /** 지난번보다 올릴 때 한 번에 더하는 무게(증량 폭). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */
   weightStep?: number;
+  /** 기본 바 무게. 없으면 단위별 기본값(20kg, 45lb)을 쓴다. 예전 설정과 백업에는 없다 */
+  barWeight?: number;
+  /** 가진 원판 크기(무거운 것부터). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */
+  plates?: number[];
+  /** 운동(exerciseId)마다 따로 정한 바. 여기 없는 운동은 원래 값(lib/plates.ts의 barSettingFor)을 쓴다. 예전 설정과 백업에는 없다 */
+  barByExercise?: Record<string, BarSetting>;
   /** 프로필의 키(cm). 예전 설정과 백업에는 없다 */
   height?: number | null;
   /** 날짜별 체중과 골격근량(최신순, 날짜마다 하나). 예전 설정과 백업에는 없다(withProfile이 채운다) */
@@ -186,6 +202,10 @@ export interface Settings {
   bodyWeight?: number | null;
   /** 첫 실행 화면을 마쳤는지. 예전 설정과 백업에는 없다(lib/profile.ts의 withProfile이 채운다) */
   onboarded?: boolean;
+  /** 백업 파일을 마지막으로 내보낸 시각. 백업을 가져오면 그 파일을 내보낸 시각이다. 예전 설정과 백업에는 없다 */
+  lastBackupAt?: number;
+  /** 가벼운 주 제안을 마지막으로 닫은 시각. 예전 설정과 백업에는 없다 */
+  deloadDismissedAt?: number;
 }
 
 /** 어느 날 잰 몸. 숫자는 표시 단위(unit) 그대로이고 적지 않은 항목은 null이다 */

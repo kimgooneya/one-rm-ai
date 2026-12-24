@@ -1,10 +1,13 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Button, Icon, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
+import { DeloadRow } from '../components/DeloadRow';
+import { Button, Icon, Num, SectionTitle, Stat, Title, notify, s, useNow } from '../components/ui';
+import { backupReminder } from '../lib/backupReminder';
 import { DAY_MS, sessionSetCount, sessionVolume, weekStart } from '../lib/calc';
 import { sessionExerciseNames } from '../lib/describe';
 import { isPaused, sessionDurationSec } from '../lib/duration';
 import { fmtDate, fmtDuration, fmtInt, fmtMonthDay, fmtWeekday } from '../lib/format';
+import { useBackupExport } from '../lib/useBackupExport';
 import { useStore } from '../store';
 import { c, r, themed } from '../theme';
 import type { Session } from '../types';
@@ -47,6 +50,51 @@ export function SessionRow({ session, onPress }: { session: Session; onPress: ()
   );
 }
 
+/** 오래 내보내지 않았을 때만 나오는 조용한 한 줄. 누르면 바로 내보낸다 */
+function BackupRow({ now }: { now: number }) {
+  const { sessions, settings } = useStore();
+  const exportAll = useBackupExport();
+  const [busy, setBusy] = useState(false);
+  const due = backupReminder(sessions, settings.lastBackupAt, now);
+  if (!due) return null;
+
+  const onPress = async () => {
+    setBusy(true);
+    try {
+      await exportAll();
+    } catch (e) {
+      notify('실패', e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityLabel="기록 내보내기"
+      accessibilityState={{ disabled: busy }}
+      style={({ pressed }) => [st.backup, (pressed || busy) && { opacity: 0.6 }]}
+    >
+      <Text style={[s.sub, { flex: 1, minWidth: 0 }]} numberOfLines={1}>
+        {due.days != null ? (
+          <>
+            기록을 내보낸 지 <Num style={st.meta}>{due.days}</Num>일 지남
+          </>
+        ) : (
+          <>
+            기록 <Num style={st.meta}>{due.sessions}</Num>개를 아직 내보내지 않음
+          </>
+        )}
+      </Text>
+      <Text style={[s.sub, { color: c.text, fontWeight: '700' }]}>내보내기</Text>
+      <Icon name="chevron-forward" size={16} color={c.faint} />
+    </Pressable>
+  );
+}
+
 export function HomeScreen(props: { onStart: () => void; onResume: () => void; onOpenSession: (id: string) => void }) {
   const { active, sessions, settings } = useStore();
   const now = useNow(active ? 1000 : 60000);
@@ -77,7 +125,11 @@ export function HomeScreen(props: { onStart: () => void; onResume: () => void; o
           <Button label="이어서 기록" kind="ink" large onPress={props.onResume} />
         </View>
       ) : (
-        <Button label="운동 시작" large onPress={props.onStart} />
+        <>
+          <Button label="운동 시작" large onPress={props.onStart} />
+          <BackupRow now={now} />
+          <DeloadRow now={now} />
+        </>
       )}
 
       <SectionTitle>이번 주</SectionTitle>
@@ -127,6 +179,7 @@ const st = themed(() => ({
     borderColor: c.border,
   },
   meta: { fontSize: 15, color: c.sub },
+  backup: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, marginTop: 8 },
   live: { backgroundColor: c.text, borderRadius: r.md, padding: 16 },
   day: { height: 36, borderRadius: r.sm, alignItems: 'center', justifyContent: 'center', backgroundColor: c.card },
 }));
