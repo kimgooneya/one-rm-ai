@@ -4,10 +4,12 @@ import { setE1rm } from './calc';
 import { fmtNum, fmtTime } from './format';
 import { modeOf } from './mode';
 import { dateKeyOf } from './profile';
+import { groupRuns } from './superset';
 
 /**
  * 기록을 표 계산 앱에서 여는 CSV로 바꾸는 순수 함수 모음. React Native를 import하지 않는다.
  * 완료한 세트마다 한 줄이고 워밍업도 넣는다(세트 유형 칸으로 거를 수 있다).
+ * 묶음 칸의 번호가 같은 운동은 그날 번갈아 한 것이다(기록마다 1부터).
  * 새 기록이 표의 아래에 붙도록 오래된 기록부터 적는다.
  */
 
@@ -32,6 +34,7 @@ const HEADER = [
   '변형',
   '운동 메모',
   '세션 메모',
+  '묶음',
 ];
 
 /** 쉼표, 따옴표, 줄바꿈이 든 칸은 따옴표로 감싼다 (RFC 4180) */
@@ -51,7 +54,9 @@ export function sessionsToCsv(
 ): string {
   const rows = [HEADER.map(quote)];
   for (const session of [...sessions].sort((a, b) => a.startedAt - b.startedAt)) {
+    const groups = groupRuns(session.exercises).filter((run) => run.length > 1);
     for (const entry of session.exercises) {
+      const group = groups.findIndex((run) => run.includes(entry));
       const mode = modeOf(exerciseById(entry.exerciseId));
       entry.sets.forEach((s, i) => {
         if (!s.done) return;
@@ -78,6 +83,7 @@ export function sessionsToCsv(
           textCell(entry.variation),
           textCell(entry.note),
           textCell(session.post?.note ?? ''),
+          group < 0 ? '' : String(group + 1),
         ]);
       });
     }

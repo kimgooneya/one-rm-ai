@@ -1,5 +1,6 @@
 import { rpeRatio } from './calc';
 import { newId } from './format';
+import { regroup } from './superset';
 import type { ExerciseEntry, Session, SetEntry, SetType, Settings, Unit } from '../types';
 
 /**
@@ -37,18 +38,17 @@ export function plannedSet(source: SetEntry): SetEntry {
   };
 }
 
-/** 지난 기록의 운동 구성을 오늘의 계획으로 복사한다. 수행 여부, RPE, 휴식, 메모는 비운다 */
+/** 지난 기록의 운동 구성을 오늘의 계획으로 복사한다. 수행 여부, RPE, 휴식, 메모는 비우고 묶음은 이어받는다 */
 export function planFromSession(source: Session): ExerciseEntry[] {
-  return source.exercises
-    .filter((x) => x.sets.length > 0)
-    .map((x) => ({
-      id: newId(),
-      exerciseId: x.exerciseId,
-      variation: x.variation,
-      equipment: { ...x.equipment },
-      note: '',
-      sets: x.sets.map(plannedSet),
-    }));
+  return regroup(source.exercises.filter((x) => x.sets.length > 0)).map((x) => ({
+    id: newId(),
+    exerciseId: x.exerciseId,
+    variation: x.variation,
+    equipment: { ...x.equipment },
+    note: '',
+    sets: x.sets.map(plannedSet),
+    ...(x.groupId != null ? { groupId: x.groupId } : {}),
+  }));
 }
 
 /** 계획값이 있는 세트를 계획과 다르게 수행했는지 */

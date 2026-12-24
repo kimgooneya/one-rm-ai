@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { ExercisePicker } from '../components/ExercisePicker';
+import { GroupFrame } from '../components/GroupFrame';
 import { SetRow } from '../components/SetRow';
 import { EntryOptionsSheet, HoldSheet, RepsSheet, RpeSheet, SetDetailSheet, WeightSheet } from '../components/WorkoutSheets';
 import { Button, IconButton, Label, NumInput, Scale, SectionTitle, TextField, confirm, s } from '../components/ui';
@@ -8,6 +9,7 @@ import { entryTags, setSummary } from '../lib/describe';
 import { sessionDurationSec, splitHoursMinutes, withDuration } from '../lib/duration';
 import { fmtDate } from '../lib/format';
 import { modeOf } from '../lib/mode';
+import { groupRuns, regroup } from '../lib/superset';
 import { newEntry, newSet, useStore } from '../store';
 import { c, themed } from '../theme';
 import type { ExerciseEntry, PostCheck, PreCheck, Session, SetEntry } from '../types';
@@ -131,12 +133,14 @@ export function SessionEditScreen(props: {
       </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        {draft.exercises.map((entry) => {
+        {groupRuns(draft.exercises).map((run) => (
+        <GroupFrame key={run[0].id} grouped={run.length > 1} note="번갈아 한 운동" style={{ marginBottom: 28 }}>
+        {run.map((entry, k) => {
           const name = exerciseName(entry.exerciseId);
           const tags = entryTags(entry);
           const mode = modeOf(exerciseById(entry.exerciseId));
           return (
-            <View key={entry.id} style={{ marginBottom: 28 }}>
+            <View key={entry.id} style={{ marginBottom: run.length > 1 && k === run.length - 1 ? 0 : 28 }}>
               <View style={[s.row, { justifyContent: 'space-between', alignItems: 'flex-start' }]}>
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={s.exName}>{name}</Text>
@@ -185,6 +189,8 @@ export function SessionEditScreen(props: {
             </View>
           );
         })}
+        </GroupFrame>
+        ))}
 
         <Button label="운동 추가" icon="add" kind="secondary" large onPress={() => setPicker(true)} />
 
@@ -310,7 +316,7 @@ export function SessionEditScreen(props: {
           if (!optionsEntry) return;
           const id = optionsEntry.id;
           setOptionsFor(null);
-          update((ses) => ({ ...ses, exercises: ses.exercises.filter((x) => x.id !== id) }));
+          update((ses) => ({ ...ses, exercises: regroup(ses.exercises.filter((x) => x.id !== id)) }));
         }}
         onClose={() => setOptionsFor(null)}
       />

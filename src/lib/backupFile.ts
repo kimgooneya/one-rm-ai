@@ -106,6 +106,7 @@ function readEntry(raw: unknown, where: string): ExerciseEntry {
   const o = object(raw, where);
   const gear = object(o.equipment ?? {}, `${where}의 장비`);
   if (o.programId != null) key(o.programId, `${where}의 프로그램`);
+  if (o.groupId != null) key(o.groupId, `${where}의 묶음`);
   checkNums(o, ['weightStep'], where);
   return {
     ...o,
@@ -212,6 +213,7 @@ function readProgramSet(raw: unknown, where: string): ProgramSet {
 function readProgramItem(raw: unknown, where: string): ProgramItem {
   const o = object(raw, where);
   checkNums(o, ['weightStep'], where);
+  if (o.groupId != null) key(o.groupId, `${where}의 묶음`);
   return {
     ...o,
     exerciseId: key(o.exerciseId, `${where}의 운동 id`),
