@@ -1,6 +1,7 @@
 import { lastEntry } from './calc';
 import { newId } from './format';
-import { matchPrevSets, nextWeight, stepFor } from './plan';
+import { exerciseRecords, matchPrevSets } from './matchSets';
+import { nextWeight, stepFor } from './plan';
 import { groupRuns, regroup } from './superset';
 import type { ExerciseEntry, Program, ProgramItem, ProgramSet, Session, SetEntry, SetType, Settings } from '../types';
 
@@ -35,25 +36,16 @@ export function entrySet(rs: ProgramSet, weight: number | null): SetEntry {
 }
 
 /**
- * 프로그램의 세트마다 오늘 넣을 무게. prev는 그 운동의 지난 기록이다.
- * 짝이 되는 지난 세트(matchPrevSets)를 보고, 그런 세트가 없으면(세트 수가 늘었거나 지난번에 건너뛰었으면) 지난번 마지막 본운동 세트를 본다.
- * 목표 횟수나 목표 RPE가 지난번과 다르면 무게를 환산한다(nextWeight). 지난번과 세트 수가 다른데 환산할 수도 없으면
- * 다른 목표로 든 무게를 그대로 쓰지 않고 프로그램에 적힌 무게로 돌아간다.
- * 워밍업 세트는 올리지 않고 지난번 무게를 그대로 쓴다. 건너뛰어 지난번 무게를 모르면 프로그램에 적힌 무게다.
+ * 프로그램의 세트마다 오늘 넣을 무게. records는 그 운동의 지난 기록들이다(exerciseRecords).
+ * 그 세트를 가장 최근에 한 기록(matchPrevSets)에서 잇고, 목표 횟수나 목표 RPE가 그때와 다르면 환산한다(nextWeight).
+ * 그런 기록이 없으면 프로그램에 적힌 무게다. 다른 유형의 세트에서 짐작하면 백오프가 본 세트 무게로 나올 수 있어서 하지 않는다.
+ * 워밍업 세트는 올리지 않고 지난번 무게를 그대로 쓴다.
  */
-export function carriedWeights(sets: ProgramSet[], prev: SetEntry[] | undefined, step: number, bodyweight = false): (number | null)[] {
-  const done = (prev ?? []).filter((s) => s.done);
-  const work = done.filter((s) => s.type !== 'warmup');
-  const sameCount = work.length === sets.filter((s) => s.type !== 'warmup').length;
-  const matches = matchPrevSets(done, sets);
-  return sets.map((rs, i) => {
-    if (rs.type === 'warmup') return matches[i]?.weight ?? rs.weight;
-    const base = matches[i] ?? work[work.length - 1];
-    const next = nextWeight(base, step, { reps: rs.reps, rpe: rs.targetRpe }, bodyweight);
-    if (!base || !next) return rs.weight;
-    const otherTarget =
-      rs.reps !== (base.plannedReps ?? base.reps) || (rs.holdSec ?? null) !== (base.plannedHoldSec ?? base.holdSec ?? null);
-    return otherTarget && !next.converted && !sameCount ? rs.weight : next.weight;
+export function carriedWeights(sets: ProgramSet[], records: SetEntry[][], step: number, bodyweight = false): (number | null)[] {
+  return matchPrevSets(records, sets, step, bodyweight).map((prev, i) => {
+    const rs = sets[i];
+    if (rs.type === 'warmup') return prev?.weight ?? rs.weight;
+    return nextWeight(prev, step, { reps: rs.reps, rpe: rs.targetRpe }, bodyweight)?.weight ?? rs.weight;
   });
 }
 
@@ -68,7 +60,7 @@ export function planFromProgram(
       const prev = lastEntry(sessions, item.exerciseId)?.entry;
       const step = stepFor(item, settings);
       const bodyweight = isBodyweight(item.exerciseId);
-      const weights = carriedWeights(item.sets, prev?.sets, step, bodyweight);
+      const weights = carriedWeights(item.sets, exerciseRecords(sessions, item.exerciseId), step, bodyweight);
       const entry: ExerciseEntry = {
         id: newId(),
         exerciseId: item.exerciseId,
@@ -197,13 +189,22 @@ export function programChanges(
     return entry.groupId != null ? { ...rest, groupId: entry.groupId } : rest;
   };
 
+  /** 새로 묶은 묶음의 id */
+  const linkedIds = new Set(linked.map(([first]) => session.exercises.find((x) => x.exerciseId === first)?.groupId));
+  /** 오늘 불러오지 않은 운동도 원래 묶여 있던 짝이 새 묶음에 들었으면 함께 넣는다 */
+  const joinPartner = (item: ProgramItem): ProgramItem => {
+    const partners = groupRuns(program.items).find((run) => run.includes(item)) ?? [];
+    const id = partners.map((x) => loaded(x.exerciseId)?.groupId).find((g) => g != null && linkedIds.has(g));
+    return id != null ? { ...item, groupId: id } : item;
+  };
+
   const notes: string[] = [];
   const items: ProgramItem[] = [];
   for (const item of program.items) {
     const entry = loaded(item.exerciseId);
     if (!entry) {
       // 다른 프로그램과 겹쳐서 빠진 운동은 그대로 둔다
-      if (present.has(item.exerciseId)) items.push(item);
+      if (present.has(item.exerciseId)) items.push(joinPartner(item));
       else notes.push(`${exerciseName(item.exerciseId)} 빠짐`);
       continue;
     }
@@ -230,7 +231,13 @@ export function programChanges(
   for (const ids of linked) notes.push(`${names(ids)} 묶음`);
   // 다른 운동과 새로 묶이면서 바뀐 것은 위에 적었다
   for (const ids of unlinked) if (!linked.some((g) => g.some((id) => ids.includes(id)))) notes.push(`${names(ids)} 묶음 풀림`);
-  return notes.length ? { program: { ...program, items: regroup(items) }, notes } : null;
+  // 새로 묶은 운동 사이에 오늘 불러오지 않은 운동이 있으면 묶음의 첫 운동 뒤로 모은다. 묶음은 이웃해야 하기 때문이다
+  const gathered = items.flatMap((x, i) => {
+    if (x.groupId == null || !linkedIds.has(x.groupId)) return [x];
+    const members = items.filter((y) => y.groupId === x.groupId);
+    return items.indexOf(members[0]) === i ? members : [];
+  });
+  return notes.length ? { program: { ...program, items: regroup(gathered) }, notes } : null;
 }
 
 /** 진행 중인 운동이 불러온 프로그램 id (중복 없이). 시작할 때 적어 둔 것에 운동에 남아 있는 것을 더한다 */
