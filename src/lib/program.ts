@@ -1,6 +1,6 @@
 import { lastEntry } from './calc';
 import { newId } from './format';
-import { nextWeight, prevSetAt, setOrder, stepFor } from './plan';
+import { matchPrevSets, nextWeight, stepFor } from './plan';
 import type { ExerciseEntry, Program, ProgramItem, ProgramSet, Session, SetEntry, SetType, Settings } from '../types';
 
 /**
@@ -34,23 +34,26 @@ export function entrySet(rs: ProgramSet, weight: number | null): SetEntry {
 }
 
 /**
- * 프로그램의 세트에 오늘 넣을 무게. order는 워밍업은 워밍업끼리, 본운동 세트는 본운동 세트끼리 센 순서다(setOrder).
- * 지난 기록의 같은 순서 세트를 보고, 그런 세트가 없으면(세트 수가 늘었을 때) 지난번 마지막 본운동 세트를 본다.
- * 목표 횟수나 목표 RPE가 지난번과 다르면 무게를 환산한다(nextWeight).
- * 워밍업 세트는 올리지 않고 지난번 무게를 그대로 쓴다.
+ * 프로그램의 세트마다 오늘 넣을 무게. prev는 그 운동의 지난 기록이다.
+ * 짝이 되는 지난 세트(matchPrevSets)를 보고, 그런 세트가 없으면(세트 수가 늘었거나 지난번에 건너뛰었으면) 지난번 마지막 본운동 세트를 본다.
+ * 목표 횟수나 목표 RPE가 지난번과 다르면 무게를 환산한다(nextWeight). 지난번과 세트 수가 다른데 환산할 수도 없으면
+ * 다른 목표로 든 무게를 그대로 쓰지 않고 프로그램에 적힌 무게로 돌아간다.
+ * 워밍업 세트는 올리지 않고 지난번 무게를 그대로 쓴다. 건너뛰어 지난번 무게를 모르면 프로그램에 적힌 무게다.
  */
-export function carriedWeight(
-  rs: ProgramSet,
-  prev: SetEntry[] | undefined,
-  order: number,
-  step: number,
-  bodyweight = false,
-): number | null {
-  const same = prevSetAt(prev, rs.type, order);
-  if (rs.type === 'warmup') return (same?.done ? same.weight : null) ?? rs.weight;
-  const work = (prev ?? []).filter((s) => s.done && s.type !== 'warmup');
-  const base = same?.done ? same : work[work.length - 1];
-  return nextWeight(base, step, { reps: rs.reps, rpe: rs.targetRpe }, bodyweight)?.weight ?? rs.weight;
+export function carriedWeights(sets: ProgramSet[], prev: SetEntry[] | undefined, step: number, bodyweight = false): (number | null)[] {
+  const done = (prev ?? []).filter((s) => s.done);
+  const work = done.filter((s) => s.type !== 'warmup');
+  const sameCount = work.length === sets.filter((s) => s.type !== 'warmup').length;
+  const matches = matchPrevSets(done, sets);
+  return sets.map((rs, i) => {
+    if (rs.type === 'warmup') return matches[i]?.weight ?? rs.weight;
+    const base = matches[i] ?? work[work.length - 1];
+    const next = nextWeight(base, step, { reps: rs.reps, rpe: rs.targetRpe }, bodyweight);
+    if (!base || !next) return rs.weight;
+    const otherTarget =
+      rs.reps !== (base.plannedReps ?? base.reps) || (rs.holdSec ?? null) !== (base.plannedHoldSec ?? base.holdSec ?? null);
+    return otherTarget && !next.converted && !sameCount ? rs.weight : next.weight;
+  });
 }
 
 /** 프로그램 하나를 오늘의 계획으로 바꾼다. sessions는 저장된 기록 전체, isBodyweight는 맨몸 운동인지 */
@@ -66,13 +69,14 @@ export function planFromProgram(
       const prev = lastEntry(sessions, item.exerciseId)?.entry;
       const step = stepFor(item, settings);
       const bodyweight = isBodyweight(item.exerciseId);
+      const weights = carriedWeights(item.sets, prev?.sets, step, bodyweight);
       const entry: ExerciseEntry = {
         id: newId(),
         exerciseId: item.exerciseId,
         variation: item.variation,
         equipment: { ...(prev?.equipment ?? NO_EQUIPMENT) },
         note: '',
-        sets: item.sets.map((rs, i) => entrySet(rs, carriedWeight(rs, prev?.sets, setOrder(item.sets, i), step, bodyweight))),
+        sets: item.sets.map((rs, i) => entrySet(rs, weights[i])),
         programId: program.id,
       };
       if (item.weightStep != null) entry.weightStep = item.weightStep;

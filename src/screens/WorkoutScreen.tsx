@@ -12,7 +12,7 @@ import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../li
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { modeOf } from '../lib/mode';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { HOLD_REASON_LABEL, entryProgress, matchingPrevSet, nextWeight, stepFor } from '../lib/plan';
+import { HOLD_REASON_LABEL, entryProgress, matchPrevSets, nextWeight, stepFor } from '../lib/plan';
 import { barSettingFor, barbellFor, defaultBarbell, withBarSetting } from '../lib/plates';
 import { restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
@@ -125,7 +125,7 @@ function wheelStart(key: 'weight' | 'reps' | 'holdSec', entry: ExerciseEntry, se
     const v = entry.sets[k][key];
     if (v != null) return v;
   }
-  return matchingPrevSet(prev?.sets, entry.sets, i)?.[key] ?? 0;
+  return matchPrevSets(prev?.sets, entry.sets)[i]?.[key] ?? 0;
 }
 
 export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void; onDiscarded: () => void }) {
@@ -284,6 +284,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
           const tags = entryTags(entry);
           const step = stepFor(entry, settings);
           const warmups = warmupsFor(entry, mode, u, barbellFor(settings, entry.exerciseId));
+          const prevSets = matchPrevSets(prev?.entry.sets, entry.sets);
           const progress = entryProgress(entry);
           const history = [
             `${progress.done}/${progress.total}세트`,
@@ -317,7 +318,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
               </View>
 
               {entry.sets.map((set, i) => {
-                const prevSet = matchingPrevSet(prev?.entry.sets, entry.sets, i);
+                const prevSet = prevSets[i];
                 const est = setE1rm(set);
                 // 지금 할 본운동 세트에만 추천 무게를 띄운다. 이미 그 무게면 띄우지 않는다.
                 const suggestions: { label: string; weight: number }[] = [];
