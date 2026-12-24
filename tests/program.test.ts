@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   readPrograms,
-  carriedWeight,
+  carriedWeights,
   planFromProgram,
   planFromPrograms,
   programChanges,
@@ -19,6 +19,10 @@ const notBodyweight = () => false;
 function rs(patch: Partial<ProgramSet> = {}): ProgramSet {
   return { type: 'work', reps: 5, weight: 60, targetRpe: 8, ...patch };
 }
+
+/** 본운동 세트만 있는 프로그램에서 rs가 order번째일 때의 무게 */
+const carriedWeight = (r: ProgramSet, prev: SetEntry[] | undefined, order: number, step: number, bodyweight = false) =>
+  carriedWeights(Array.from({ length: order + 1 }, () => r), prev ? [prev.filter((s) => s.done)] : [], step, bodyweight)[order];
 
 function done(patch: Partial<SetEntry> = {}): SetEntry {
   return {

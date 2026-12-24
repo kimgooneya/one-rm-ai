@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
+import { DigestSheet } from '../components/DigestSheet';
+import { GroupFrame } from '../components/GroupFrame';
 import { Button, IconButton, Num, PrBadge, SectionTitle, Stat, Title, confirm, s } from '../components/ui';
 import { GROUP_LABEL, GROUP_MUSCLES, GROUP_ORDER, MUSCLE_LABEL, MUSCLE_ORDER, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import {
@@ -20,12 +22,14 @@ import { sessionDurationSec } from '../lib/duration';
 import { fmtDate, fmtDuration, fmtInt, fmtNum, fmtTime, newId } from '../lib/format';
 import { modeOf } from '../lib/mode';
 import { programFromEntries } from '../lib/program';
+import { groupRuns } from '../lib/superset';
 import { useStore } from '../store';
 import { c, f, rpeColor, themed } from '../theme';
 import type { Muscle } from '../types';
 
 export function SessionScreen(props: { id: string; onBack: () => void; onEdit: () => void; onOpenProgram: (id: string) => void }) {
   const { sessions, exerciseById, exerciseName, settings, deleteSession, saveProgram } = useStore();
+  const [digestOpen, setDigestOpen] = useState(false);
   const session = sessions.find((x) => x.id === props.id);
   if (!session) {
     return (
@@ -130,14 +134,16 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
         </View>
       )}
 
-      {session.exercises.map((entry) => {
+      {groupRuns(session.exercises).map((run) => (
+      <GroupFrame key={run[0].id} grouped={run.length > 1} note="번갈아 한 운동 · 휴식은 바퀴마다 먼저 한 운동에 적힙니다" style={{ marginTop: 32 }}>
+      {run.map((entry, k) => {
         const mode = modeOf(exerciseById(entry.exerciseId));
         const allTimeBest = mode.bodyweight ? null : bestE1rm(sessions, entry.exerciseId);
         const tags = entryTags(entry);
         const sum = entrySummary(entry);
         const rest = avgRestSec(sum);
         return (
-          <View key={entry.id} style={{ marginTop: 32 }}>
+          <View key={entry.id} style={{ marginTop: run.length > 1 && k === 0 ? 0 : 32 }}>
             <View style={[s.row, { justifyContent: 'space-between', gap: 8 }]}>
               <Text style={[s.exName, { flex: 1 }]}>{exerciseName(entry.exerciseId)}</Text>
               {prIds.has(entry.exerciseId) && <PrBadge label="e1RM 신기록" />}
@@ -211,12 +217,16 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
           </View>
         );
       })}
+      </GroupFrame>
+      ))}
 
+      <Button label="AI용 요약" kind="secondary" style={{ marginTop: 36 }} onPress={() => setDigestOpen(true)} />
+      <DigestSheet visible={digestOpen} onClose={() => setDigestOpen(false)} session={session} />
       {session.exercises.length > 0 && (
         <Button
           label="프로그램으로 저장"
           kind="secondary"
-          style={{ marginTop: 36 }}
+          style={{ marginTop: 10 }}
           onPress={() => {
             // 이 기록의 운동과 세트 구성으로 프로그램을 만들고, 이름을 고칠 수 있게 바로 연다
             const program = programFromEntries(newId(), `${fmtDate(session.startedAt)} 운동`, session.exercises);

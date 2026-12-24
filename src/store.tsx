@@ -6,7 +6,8 @@ import { applyModeEdits, modeOf, withModeEdit } from './lib/mode';
 import { applyMuscleEdits, cleanMuscles } from './lib/muscles';
 import { plannedSet } from './lib/plan';
 import { withProfile } from './lib/profile';
-import * as storage from './lib/storage';
+import { DEFAULT_SETTINGS, storage } from './lib/storage';
+import type { DamagedPart, Loaded } from './lib/storage';
 import type {
   BackupFile,
   Exercise,
@@ -22,7 +23,19 @@ import type {
 } from './types';
 
 interface Store {
+  /** 기록을 불러왔는지. 불러오지 못했거나 백업을 옮기는 동안에는 false다 */
   ready: boolean;
+  /** 기록을 불러오지 못했다. 다시 불러오기 전에는 아무것도 저장하지 않는다 */
+  loadFailed: boolean;
+  reload: () => void;
+  /** 불러올 때 읽지 못한 것. 없으면 null */
+  lost: { sessions: number; parts: DamagedPart[] } | null;
+  dismissLost: () => void;
+  /** 기기에 있지만 읽지 못한 기록의 수. 알림을 닫아도 남고, 내보낸 파일에는 들어가지 않는다 */
+  unreadable: number;
+  /** 화면에는 있지만 아직 기기에 저장하지 못한 것이 있다 */
+  saveFailed: boolean;
+  retrySave: () => void;
   settings: Settings;
   setSettings: (s: Settings) => void;
   exercises: Exercise[];
@@ -99,7 +112,11 @@ const byNewest = (a: Session, b: Session) => b.startedAt - a.startedAt;
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
-  const [settings, setSettingsState] = useState<Settings>(storage.DEFAULT_SETTINGS);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [lost, setLost] = useState<Store['lost']>(null);
+  const [unreadable, setUnreadable] = useState(0);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [custom, setCustom] = useState<Exercise[]>([]);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [active, setActive] = useState<Session | null>(null);
@@ -111,29 +128,48 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   sessionsRef.current = sessions;
   programsRef.current = programs;
 
-  useEffect(() => {
-    storage
-      .loadAll()
-      .then((d) => {
-        const sorted = d.sessions.sort(byNewest);
-        // 프로필이 생기기 전부터 쓰던 기기면 설정을 지금 형식으로 맞춰 저장한다
-        const next = withProfile(d.settings, sorted, !!d.active, Date.now());
-        if (next !== d.settings) storage.saveSettings(next).catch((e) => console.error('저장 실패', e));
-        setSettingsState(next);
-        setCustom(d.customExercises);
-        setSessions(sorted);
-        setActive(d.active);
-        setPrograms(d.programs);
-      })
-      .catch((e) => console.error('기록을 불러오지 못했습니다', e))
-      .finally(() => setReady(true));
+  const show = useCallback((d: Loaded) => {
+    const sorted = d.sessions.sort(byNewest);
+    // 읽지 못한 것이 있어도 쓰던 기기다. 첫 실행 화면을 띄우지 않는다
+    const used = !!d.active || d.unreadable > 0 || d.damaged.length > 0;
+    // 프로필이 생기기 전부터 쓰던 기기면 설정을 지금 형식으로 맞춰 저장한다
+    const next = withProfile(d.settings, sorted, used, Date.now());
+    if (next !== d.settings) storage.saveSettings(next);
+    setSettingsState(next);
+    setCustom(d.customExercises);
+    setSessions(sorted);
+    setActive(d.active);
+    setPrograms(d.programs);
+    setUnreadable(d.unreadable);
+    setLost(d.unreadable || d.damaged.length ? { sessions: d.unreadable, parts: d.damaged } : null);
+    setLoadFailed(false);
+    setReady(true);
   }, []);
 
-  const persist = (p: Promise<unknown>) => p.catch((e) => console.error('저장 실패', e));
+  const reload = useCallback(() => {
+    setLoadFailed(false);
+    storage
+      .loadAll()
+      .then(show)
+      .catch((e) => {
+        console.error('기록을 불러오지 못했습니다', e);
+        setLoadFailed(true);
+      });
+  }, [show]);
+
+  useEffect(reload, [reload]);
+  useEffect(() => storage.watchFailing(setSaveFailed), []);
+
+  // 저장하지 못한 것이 있으면 다음 입력을 기다리지 않고 가끔 다시 써 본다
+  useEffect(() => {
+    if (!saveFailed) return;
+    const t = setInterval(() => storage.retry(), 10000);
+    return () => clearInterval(t);
+  }, [saveFailed]);
 
   const setSettings = useCallback((s: Settings) => {
     setSettingsState(s);
-    persist(storage.saveSettings(s));
+    storage.saveSettings(s);
   }, []);
 
   const exercises = useMemo(
@@ -156,7 +192,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       };
       const next = [...custom, ex];
       setCustom(next);
-      persist(storage.saveCustomExercises(next));
+      storage.saveCustomExercises(next);
       return ex;
     },
     [custom],
@@ -166,7 +202,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     (exerciseId: string, patch: Partial<Exercise>) => {
       const next = custom.map((x) => (x.id === exerciseId ? { ...x, ...patch } : x));
       setCustom(next);
-      persist(storage.saveCustomExercises(next));
+      storage.saveCustomExercises(next);
     },
     [custom],
   );
@@ -199,7 +235,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const writeActive = useCallback((s: Session | null) => {
     activeRef.current = s;
     setActive(s);
-    persist(storage.saveActive(s));
+    storage.saveActive(s);
   }, []);
 
   const startSession = useCallback(
@@ -212,7 +248,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const writePrograms = useCallback((next: Program[]) => {
     programsRef.current = next;
     setPrograms(next);
-    persist(storage.savePrograms(next));
+    storage.savePrograms(next);
   }, []);
 
   const saveProgram = useCallback(
@@ -254,7 +290,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       const next = [done, ...sessionsRef.current].sort(byNewest);
       sessionsRef.current = next;
       setSessions(next);
-      persist(storage.saveSession(done, next.map((s) => s.id)).then(() => storage.saveActive(null)));
+      // 기록이 저장된 뒤에만 진행 중인 운동이 비워진다(순서는 storage가 지킨다)
+      storage.saveSession(done);
+      storage.saveActive(null);
       activeRef.current = null;
       setActive(null);
       return done.id;
@@ -270,14 +308,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     const next = sessionsRef.current.map((s) => (s.id === edited.id ? edited : s)).sort(byNewest);
     sessionsRef.current = next;
     setSessions(next);
-    persist(storage.saveSession(edited, next.map((s) => s.id)));
+    storage.saveSession(edited);
   }, []);
 
   const deleteSession = useCallback((id: string) => {
     const next = sessionsRef.current.filter((s) => s.id !== id);
     sessionsRef.current = next;
     setSessions(next);
-    persist(storage.removeSession(id, next.map((s) => s.id)));
+    storage.removeSession(id);
   }, []);
 
   const buildBackup = useCallback(
@@ -296,15 +334,26 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const restoreBackup = useCallback(async (data: BackupFile) => {
     const sorted = [...data.sessions].sort(byNewest);
     const restored = { ...data, settings: withProfile(data.settings, sorted, false, Date.now()) };
-    await storage.replaceAll(restored, sessionsRef.current.map((s) => s.id));
-    setSettingsState(restored.settings);
-    setCustom(data.customExercises);
-    setSessions(sorted);
-    setPrograms(data.programs ?? []);
-  }, []);
+    // 옮기는 동안 화면에서 예전 기록을 고치지 못하게 막아 둔다
+    setReady(false);
+    try {
+      show(await storage.restore(restored));
+    } catch (e) {
+      if (storage.isOpen()) setReady(true);
+      else setLoadFailed(true);
+      throw e;
+    }
+  }, [show]);
 
   const value: Store = {
     ready,
+    loadFailed,
+    reload,
+    lost,
+    dismissLost: () => setLost(null),
+    unreadable,
+    saveFailed,
+    retrySave: () => void storage.retry(),
     settings,
     setSettings,
     exercises,

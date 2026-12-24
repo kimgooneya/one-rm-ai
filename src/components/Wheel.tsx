@@ -206,9 +206,9 @@ const STEP_WHOLE_MAX = 50;
 /**
  * 증량 폭을 고르는 휠: 정수 칸, 소수 칸, 단위. 휴식 시간 휠처럼 멈추고 잠시 뒤에 onChange를 한 번 부른다.
  * 쓸 수 없는 값(가장 작은 증량 폭보다 작은 값)에 멈추면 가장 작은 증량 폭으로 되돌린다.
- * allowZero면 0("올리지 않음")에도 멈출 수 있다.
+ * allowZero면 0("올리지 않음")에도 멈출 수 있다. max는 정수 칸의 끝이다(바 무게처럼 증량 폭보다 큰 값을 고를 때).
  */
-export function StepWheels(props: { label: string; value: number; onChange: (v: number) => void; unit: string; allowZero?: boolean }) {
+export function StepWheels(props: { label: string; value: number; onChange: (v: number) => void; unit: string; allowZero?: boolean; max?: number }) {
   const [draft, setDraft] = useState(props.value);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onChange = useRef(props.onChange);
@@ -216,8 +216,9 @@ export function StepWheels(props: { label: string; value: number; onChange: (v: 
   useEffect(() => setDraft(props.value), [props.value]);
   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
 
+  const max = props.max ?? STEP_WHOLE_MAX;
   const clamp = (v: number) => (v >= MIN_WEIGHT_STEP || (props.allowZero && v === 0) ? v : MIN_WEIGHT_STEP);
-  const { whole, frac } = splitWeight(Math.min(draft, STEP_WHOLE_MAX + 0.75));
+  const { whole, frac } = splitWeight(Math.min(draft, max + 0.75));
   const set = (next: number) => {
     setDraft(next);
     if (timer.current) clearTimeout(timer.current);
@@ -233,7 +234,7 @@ export function StepWheels(props: { label: string; value: number; onChange: (v: 
         rows={3}
         width={64}
         align="right"
-        count={STEP_WHOLE_MAX + 1}
+        count={max + 1}
         index={whole}
         onIndex={(i) => set(joinWeight(i, frac))}
         format={String}

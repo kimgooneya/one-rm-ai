@@ -320,6 +320,14 @@ export function sessionGroupStats(session: Session, exerciseById: MusclesOf) {
   return groupStats([session], exerciseById, session.startedAt, session.startedAt + 1);
 }
 
+/**
+ * RPE를 적은 세트만 남긴 기록. RPE가 없는 세트는 10으로 계산돼 추정 1RM이 낮게 나오므로,
+ * 날마다의 추정 1RM을 견줄 때는 적은 날과 적지 않은 날이 섞이지 않게 이것을 거친다.
+ */
+export function ratedOnly(session: Session): Session {
+  return { ...session, exercises: session.exercises.map((x) => ({ ...x, sets: x.sets.filter((s) => s.rpe != null) })) };
+}
+
 /** 최근 3회 세션에서 e1RM이 연속으로 떨어졌는지 */
 export function isE1rmDeclining(history: ExerciseHistoryPoint[]): boolean {
   const vals = history.map((p) => p.e1rm).filter((v): v is number => v != null);
