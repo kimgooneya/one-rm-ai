@@ -67,6 +67,10 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 
 `src/lib/program.ts`는 프로그램(운동 묶음, `Program`)의 순수 함수 모음이다(테스트는 `tests/program.test.ts`). 프로그램이 정하는 것은 운동, 세트 수, 세트 유형, 목표 횟수, 목표 RPE, 선택으로 운동별 증량 폭이다. 프로그램의 무게는 그 운동의 기록이 없을 때만 쓰는 시작값이고, 기록이 있으면 `planFromProgram`이 운동마다 마지막 기록(`lastEntry`)에 `nextWeight`를 적용한 무게를 미리 채운다. `nextWeight`는 목표 횟수나 목표 RPE가 지난번과 다르면 `overloadSuggestion`의 무게를 RPE 표의 비율로 환산하고, 운동 중 추천 무게도 같은 함수를 쓴다. 증량 폭은 프로그램의 운동별 값(`ProgramItem.weightStep`, 0이면 올리지 않음)이 먼저고 없으면 설정의 기본 증량 폭이다(`plan.ts`의 `stepFor`). 운동 전 화면에서 프로그램을 여러 개 골라 합쳐 시작할 수 있고(`planFromPrograms`, 겹치는 운동은 한 번만), 기록에는 `programIds`와 운동마다 `programId`가 남는다. 운동 후 화면에서 반영하기로 한 프로그램 변경(`programChanges`)을 `finishSession`이 저장한다. 프로그램은 설정과 별도 키(`programs`)에 저장하고 백업에도 들어간다. 이 필드들은 예전 기록과 백업에는 없다. 프로그램을 "루틴"이라 부르고 그 루틴을 차례로 도는 순서를 "프로그램"이라 부르던 때가 있어서, 저장소와 백업을 읽을 때 `readPrograms`가 모양이 맞는 것만 고르고 예전 `routines` 키의 값을 이어받는다.
 
+지난 기록의 세트와 견줄 때는 줄 번호가 아니라 `plan.ts`의 `matchingPrevSet`(프로그램은 `setOrder`와 `prevSetAt`)을 쓴다. 워밍업은 워밍업끼리, 본운동 세트는 본운동 세트끼리 센 순서로 짝지으므로 오늘만 워밍업을 넣어도 첫 본 세트가 지난번 첫 본 세트와 견줘진다.
+
+`src/lib/plates.ts`는 한쪽에 끼울 원판(`platesFor`)과 운동에 쓰는 바(`barbellFor`)를 구하는 순수 함수 모음이다(테스트는 `tests/plates.test.ts`). 바벨 운동인지는 `data/exercises.ts`의 `BARBELL_EXERCISES`가 정하고, 운동 중 화면의 운동 옵션에서 고친 값은 `Settings.barByExercise`에 저장된다. 기본 바 무게와 가진 원판은 `Settings.barWeight`, `Settings.plates`이고 없으면 단위별 기본값이다. 무게 단위를 바꾸면 `withoutBarWeights`로 이 숫자들을 지운다. `src/lib/warmup.ts`는 첫 본 세트 무게에서 워밍업 세트를 만든다(`warmupsFor`, `withWarmups`, 테스트는 `tests/warmup.test.ts`).
+
 `src/lib/describe.ts`는 세트와 운동을 화면 문구로 바꾸는 순수 함수 모음이다(테스트는 `tests/describe.test.ts`). 운동 중 화면(`WorkoutScreen.tsx`, `components/SetRow.tsx`)과 기록 상세 화면(`SessionScreen.tsx`)이 함께 쓰므로, 세트에 보여 줄 항목을 추가할 때는 여기 `setDetails`를 고친다.
 
 무게와 횟수, 휴식 시간은 `src/components/Wheel.tsx`의 휠을 굴려 고른다(`ScrollView`로 만들어 웹에서도 굴러간다). 굴림이 멈추면 가까운 칸으로 끌어당기고 숫자가 한 번 튀며 자리 잡는다(웹에는 칸에 맞춰 멈추는 기능이 없어 이 동작이 그 역할도 한다). 값과 칸 번호를 바꾸는 순수 함수는 `src/lib/wheel.ts`에 있다(테스트는 `tests/wheel.test.ts`). 무게 휠은 정수 부분을 백·십·일의 자리마다 따로 굴린다(`splitDigits`, `withDigit`). 휠의 칸마다 `무게 십의 자리 2`, `휴식 시간 분 3` 같은 `accessibilityLabel`이 붙어 있어 브라우저 자동화에서는 칸을 눌러 고를 수 있다.

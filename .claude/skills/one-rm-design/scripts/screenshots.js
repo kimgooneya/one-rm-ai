@@ -247,6 +247,9 @@ async function launch() {
     await tap(page, '기본 증량 폭');
     await shot(page, '14a-settings-step');
     await tap(page, '닫기');
+    await tap(page, '바와 원판');
+    await shot(page, '14a-settings-bar');
+    await tap(page, '닫기');
     await tap(page, '기본 휴식 시간');
     await shot(page, '14a-settings-rest');
     await tap(page, '닫기');

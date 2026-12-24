@@ -12,9 +12,11 @@ import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../li
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
 import { modeOf } from '../lib/mode';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { HOLD_REASON_LABEL, entryProgress, nextWeight, stepFor } from '../lib/plan';
+import { HOLD_REASON_LABEL, entryProgress, matchingPrevSet, nextWeight, stepFor } from '../lib/plan';
+import { barSettingFor, barbellFor, defaultBarbell, withBarSetting } from '../lib/plates';
 import { restSecBefore, restState, restTargetFor, withRestTarget } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
+import { warmupsFor, withWarmups } from '../lib/warmup';
 import { newEntry, newSet, useStore } from '../store';
 import { c, themed } from '../theme';
 import type { ExerciseEntry, Session, SetEntry } from '../types';
@@ -123,7 +125,7 @@ function wheelStart(key: 'weight' | 'reps' | 'holdSec', entry: ExerciseEntry, se
     const v = entry.sets[k][key];
     if (v != null) return v;
   }
-  return prev?.sets[i]?.[key] ?? 0;
+  return matchingPrevSet(prev?.sets, entry.sets, i)?.[key] ?? 0;
 }
 
 export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void; onDiscarded: () => void }) {
@@ -281,6 +283,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
           const best = mode.bodyweight ? null : (ref?.best ?? null);
           const tags = entryTags(entry);
           const step = stepFor(entry, settings);
+          const warmups = warmupsFor(entry, mode, u, barbellFor(settings, entry.exerciseId));
           const progress = entryProgress(entry);
           const history = [
             `${progress.done}/${progress.total}세트`,
@@ -314,13 +317,14 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
               </View>
 
               {entry.sets.map((set, i) => {
+                const prevSet = matchingPrevSet(prev?.entry.sets, entry.sets, i);
                 const est = setE1rm(set);
                 // 지금 할 본운동 세트에만 추천 무게를 띄운다. 이미 그 무게면 띄우지 않는다.
                 const suggestions: { label: string; weight: number }[] = [];
                 // 올리지 않는 까닭이 있으면 세트 아래에 적는다
                 let hold: string | undefined;
                 if (set.id === nextSetId && set.type !== 'warmup') {
-                  const byLast = nextWeight(prev?.entry.sets[i], step, { reps: set.plannedReps, rpe: set.plannedRpe }, mode.bodyweight);
+                  const byLast = nextWeight(prevSet, step, { reps: set.plannedReps, rpe: set.plannedRpe }, mode.bodyweight);
                   if (byLast) {
                     const label = byLast.converted ? '오늘 목표에 맞춤' : byLast.raised ? `지난번 +${fmtNum(step, 2)}` : '지난번 그대로';
                     suggestions.push({ label, weight: byLast.weight });
@@ -336,7 +340,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                     mode={mode}
                     isNext={set.id === nextSetId}
                     isPr={est != null && best != null && est > best && est === liveBest}
-                    prevSet={prev?.entry.sets[i]}
+                    prevSet={prevSet}
                     suggestions={suggestions.filter((g) => g.weight !== set.weight)}
                     hold={hold}
                     onChange={(patch) => patchSet(entry.id, set.id, patch)}
@@ -349,14 +353,25 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
                 );
               })}
 
-              <Button
-                label="세트 추가"
-                icon="add"
-                kind="ghost"
-                small
-                style={{ marginTop: 6, minHeight: 44, borderTopWidth: 1, borderColor: c.border, borderRadius: 0 }}
-                onPress={() => patchEntry(entry.id, (x) => ({ ...x, sets: [...x.sets, newSet(x.sets[x.sets.length - 1])] }))}
-              />
+              <View style={st.addRow}>
+                {warmups.length > 0 && (
+                  <Button
+                    label="워밍업 세트 넣기"
+                    kind="ghost"
+                    small
+                    style={st.addBtn}
+                    onPress={() => patchEntry(entry.id, (x) => withWarmups(x, warmups))}
+                  />
+                )}
+                <Button
+                  label="세트 추가"
+                  icon="add"
+                  kind="ghost"
+                  small
+                  style={st.addBtn}
+                  onPress={() => patchEntry(entry.id, (x) => ({ ...x, sets: [...x.sets, newSet(x.sets[x.sets.length - 1])] }))}
+                />
+              </View>
             </View>
           );
         })}
@@ -401,6 +416,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         unit={u}
         start={weightTarget ? wheelStart('weight', weightTarget.entry, weightTarget.set, prevEntryOf(weightTarget)) : 0}
         bodyweight={modeFor(weightTarget).bodyweight}
+        bar={weightTarget && !modeFor(weightTarget).bodyweight ? barbellFor(settings, weightTarget.entry.exerciseId) : null}
         onPick={(weight) => {
           if (weightTarget) patchSet(weightTarget.entry.id, weightTarget.set.id, { weight });
           setWeightFor(null);
@@ -448,6 +464,16 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         title={optionsEntry ? exerciseName(optionsEntry.exerciseId) : ''}
         restTarget={restTargetFor(settings, optionsEntry?.exerciseId ?? null)}
         onRestTarget={(sec) => optionsEntry && setSettings(withRestTarget(settings, optionsEntry.exerciseId, sec))}
+        bar={
+          optionsEntry && !modeFor({ entry: optionsEntry }).bodyweight
+            ? {
+                value: barSettingFor(settings, optionsEntry.exerciseId),
+                defaultWeight: defaultBarbell(settings).weight,
+                unit: u,
+                onChange: (bar) => setSettings(withBarSetting(settings, optionsEntry.exerciseId, bar)),
+              }
+            : undefined
+        }
         onChange={(fn) => optionsEntry && patchEntry(optionsEntry.id, fn)}
         onDelete={() => {
           if (!optionsEntry) return;
@@ -474,6 +500,8 @@ const st = themed(() => ({
   },
   timer: { fontSize: 30, lineHeight: 32 },
   colHead: { color: c.faint, fontSize: 11, fontWeight: '700', textAlign: 'center' },
+  addRow: { flexDirection: 'row', marginTop: 6, borderTopWidth: 1, borderColor: c.border },
+  addBtn: { flex: 1, minWidth: 0, minHeight: 44 },
   restStrip: {
     flexDirection: 'row',
     alignItems: 'center',

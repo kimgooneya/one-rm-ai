@@ -161,6 +161,9 @@ export interface Program {
 
 export type Unit = 'kg' | 'lb';
 
+/** 운동에 쓰는 바: 설정의 기본 바, 바벨 아님, 또는 따로 정한 바 무게 */
+export type BarSetting = 'default' | 'none' | number;
+
 export interface Settings {
   unit: Unit;
   /** 휴식 타이머의 기본 시간(초) */
@@ -178,6 +181,12 @@ export interface Settings {
   theme?: ThemeSetting;
   /** 지난번보다 올릴 때 한 번에 더하는 무게(증량 폭). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */
   weightStep?: number;
+  /** 기본 바 무게. 없으면 단위별 기본값(20kg, 45lb)을 쓴다. 예전 설정과 백업에는 없다 */
+  barWeight?: number;
+  /** 가진 원판 크기(무거운 것부터). 없으면 단위별 기본값을 쓴다. 예전 설정과 백업에는 없다 */
+  plates?: number[];
+  /** 운동(exerciseId)마다 따로 정한 바. 여기 없는 운동은 원래 값(lib/plates.ts의 barSettingFor)을 쓴다. 예전 설정과 백업에는 없다 */
+  barByExercise?: Record<string, BarSetting>;
   /** 프로필의 키(cm). 예전 설정과 백업에는 없다 */
   height?: number | null;
   /** 날짜별 체중과 골격근량(최신순, 날짜마다 하나). 예전 설정과 백업에는 없다(withProfile이 채운다) */

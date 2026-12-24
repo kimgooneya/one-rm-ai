@@ -1,6 +1,6 @@
 import { rpeRatio } from './calc';
 import { newId } from './format';
-import type { ExerciseEntry, Session, SetEntry, Settings, Unit } from '../types';
+import type { ExerciseEntry, Session, SetEntry, SetType, Settings, Unit } from '../types';
 
 /**
  * 계획과 수행을 구분하는 순수 함수 모음. React Native를 import하지 않는다.
@@ -58,6 +58,26 @@ export function isOffPlan(s: SetEntry): boolean {
   const repsOff = s.plannedReps != null && s.plannedReps !== s.reps;
   const holdOff = s.plannedHoldSec != null && s.plannedHoldSec !== (s.holdSec ?? null);
   return weightOff || repsOff || holdOff;
+}
+
+const isWarmup = (s: { type: SetType }) => s.type === 'warmup';
+
+/** 워밍업은 워밍업끼리, 본운동 세트는 본운동 세트끼리 센 순서(0부터) */
+export function setOrder(sets: { type: SetType }[], i: number): number {
+  return sets.slice(0, i).filter((s) => isWarmup(s) === isWarmup(sets[i])).length;
+}
+
+/** 지난 기록에서 order번째 워밍업 세트나 본운동 세트 */
+export function prevSetAt(prev: SetEntry[] | undefined, type: SetType, order: number): SetEntry | undefined {
+  return prev?.filter((s) => isWarmup(s) === (type === 'warmup'))[order];
+}
+
+/**
+ * 오늘 i번째 세트와 견줄 지난 기록의 세트. 워밍업 세트 수가 지난번과 달라도
+ * 첫 본운동 세트는 지난번 첫 본운동 세트와 견준다.
+ */
+export function matchingPrevSet(prev: SetEntry[] | undefined, sets: SetEntry[], i: number): SetEntry | undefined {
+  return prevSetAt(prev, sets[i].type, setOrder(sets, i));
 }
 
 /** 수행한 세트 수와 전체(목표) 세트 수 */
