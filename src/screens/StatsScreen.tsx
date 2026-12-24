@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
+import { ConditionSection } from '../components/ConditionSection';
 import { ChartPoint, TrendChart } from '../components/TrendChart';
 import { DigestSheet } from '../components/DigestSheet';
 import { Button, Chip, IconButton, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
@@ -178,6 +179,8 @@ export function StatsScreen() {
       <TrendSection now={now} exerciseIds={exerciseIds} exerciseId={selected} onPickExercise={setPicked} />
 
       <PeriodSection now={now} />
+
+      <ConditionSection now={now} />
 
       <SectionTitle>운동별 기록</SectionTitle>
       {exerciseIds.length === 0 ? (

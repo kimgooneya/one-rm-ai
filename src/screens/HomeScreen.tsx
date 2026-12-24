@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
+import { DeloadRow } from '../components/DeloadRow';
 import { Button, Icon, Num, SectionTitle, Stat, Title, notify, s, useNow } from '../components/ui';
 import { backupReminder } from '../lib/backupReminder';
 import { DAY_MS, sessionSetCount, sessionVolume, weekStart } from '../lib/calc';
@@ -127,6 +128,7 @@ export function HomeScreen(props: { onStart: () => void; onResume: () => void; o
         <>
           <Button label="운동 시작" large onPress={props.onStart} />
           <BackupRow now={now} />
+          <DeloadRow now={now} />
         </>
       )}
 
