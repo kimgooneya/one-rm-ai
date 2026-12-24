@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
+import { DigestSheet } from '../components/DigestSheet';
 import { Button, IconButton, Num, PrBadge, SectionTitle, Stat, Title, confirm, s } from '../components/ui';
 import { GROUP_LABEL, GROUP_MUSCLES, GROUP_ORDER, MUSCLE_LABEL, MUSCLE_ORDER, SET_TYPE_LABEL, SET_TYPE_SHORT } from '../data/exercises';
 import {
@@ -26,6 +27,7 @@ import type { Muscle } from '../types';
 
 export function SessionScreen(props: { id: string; onBack: () => void; onEdit: () => void; onOpenProgram: (id: string) => void }) {
   const { sessions, exerciseById, exerciseName, settings, deleteSession, saveProgram } = useStore();
+  const [digestOpen, setDigestOpen] = useState(false);
   const session = sessions.find((x) => x.id === props.id);
   if (!session) {
     return (
@@ -212,11 +214,13 @@ export function SessionScreen(props: { id: string; onBack: () => void; onEdit: (
         );
       })}
 
+      <Button label="AI용 요약" kind="secondary" style={{ marginTop: 36 }} onPress={() => setDigestOpen(true)} />
+      <DigestSheet visible={digestOpen} onClose={() => setDigestOpen(false)} session={session} />
       {session.exercises.length > 0 && (
         <Button
           label="프로그램으로 저장"
           kind="secondary"
-          style={{ marginTop: 36 }}
+          style={{ marginTop: 10 }}
           onPress={() => {
             // 이 기록의 운동과 세트 구성으로 프로그램을 만들고, 이름을 고칠 수 있게 바로 연다
             const program = programFromEntries(newId(), `${fmtDate(session.startedAt)} 운동`, session.exercises);

@@ -105,6 +105,11 @@ export function isOverTargetRpe(s: SetEntry): boolean {
   return s.plannedRpe != null && s.rpe != null && s.rpe > s.plannedRpe;
 }
 
+/** 계획한 횟수를 채우지 못했는지. 계획 횟수가 없으면 채운 것으로 본다 */
+export function isRepsShort(s: SetEntry): boolean {
+  return s.plannedReps != null && (s.reps ?? 0) < s.plannedReps;
+}
+
 /** 무게를 올리지 않는 까닭: 실패, 횟수 미달, 목표 RPE 초과, 목표가 있는데 RPE를 적지 않음 */
 export type HoldReason = 'failed' | 'reps' | 'rpe' | 'norpe';
 
@@ -128,7 +133,7 @@ export function overloadSuggestion(
   if (!prev || !prev.done || prev.type === 'warmup' || prev.weight == null || prev.weight <= 0) return null;
   const reason: HoldReason | null = prev.failed
     ? 'failed'
-    : prev.plannedReps != null && (prev.reps ?? 0) < prev.plannedReps
+    : isRepsShort(prev)
       ? 'reps'
       : prev.plannedRpe == null
         ? null

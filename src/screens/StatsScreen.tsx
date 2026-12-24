@@ -2,7 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { BodyFigure, LevelLegend, MuscleRow } from '../components/BodyFigure';
 import { ChartPoint, TrendChart } from '../components/TrendChart';
-import { Chip, IconButton, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
+import { DigestSheet } from '../components/DigestSheet';
+import { Button, Chip, IconButton, Num, SectionTitle, Stat, Title, s, useNow } from '../components/ui';
 import { FigureView } from '../data/bodyFigure';
 import { GROUP_LABEL, GROUP_MUSCLES, MUSCLE_GROUPS, MUSCLE_LABEL, RPE_VALUES } from '../data/exercises';
 import {
@@ -49,6 +50,8 @@ export function StatsScreen() {
   const u = settings.unit;
   const now = useNow(60000);
   const from = weekStart(now);
+
+  const [digestOpen, setDigestOpen] = useState(false);
 
   // 몇 주 전을 보고 있는지. 가장 오래된 기록이 있는 주까지 넘겨 볼 수 있다
   const [weeksAgo, setWeeksAgo] = useState(0);
@@ -104,7 +107,11 @@ export function StatsScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-      <Title>통계</Title>
+      <View style={[s.row, { justifyContent: 'space-between' }]}>
+        <Title>통계</Title>
+        {sessions.length > 0 && <Button label="AI용 요약" kind="secondary" small onPress={() => setDigestOpen(true)} />}
+      </View>
+      <DigestSheet visible={digestOpen} onClose={() => setDigestOpen(false)} />
 
       <SectionTitle>부위별 유효 세트</SectionTitle>
       <View style={[s.row, { gap: 4, marginBottom: 14 }]}>
