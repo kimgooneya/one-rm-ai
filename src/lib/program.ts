@@ -1,6 +1,6 @@
 import { lastEntry } from './calc';
 import { newId } from './format';
-import { nextWeight, stepFor } from './plan';
+import { nextWeight, prevSetAt, setOrder, stepFor } from './plan';
 import type { ExerciseEntry, Program, ProgramItem, ProgramSet, Session, SetEntry, SetType, Settings } from '../types';
 
 /**
@@ -11,7 +11,8 @@ import type { ExerciseEntry, Program, ProgramItem, ProgramSet, Session, SetEntry
 
 const NO_EQUIPMENT = { belt: false, sleeves: false, straps: false, wraps: false };
 
-function entrySet(rs: ProgramSet, weight: number | null): SetEntry {
+/** 프로그램의 세트를 아직 하지 않은 계획 세트로 바꾼다 */
+export function entrySet(rs: ProgramSet, weight: number | null): SetEntry {
   return {
     ...(rs.holdSec != null ? { holdSec: rs.holdSec, plannedHoldSec: rs.holdSec } : {}),
     id: newId(),
@@ -33,22 +34,22 @@ function entrySet(rs: ProgramSet, weight: number | null): SetEntry {
 }
 
 /**
- * 프로그램의 i번째 세트에 오늘 넣을 무게.
- * 지난 기록의 같은 순서 세트를 보고, 그 자리에 본운동 세트가 없으면(세트 수가 늘었을 때) 지난번 마지막 본운동 세트를 본다.
+ * 프로그램의 세트에 오늘 넣을 무게. order는 워밍업은 워밍업끼리, 본운동 세트는 본운동 세트끼리 센 순서다(setOrder).
+ * 지난 기록의 같은 순서 세트를 보고, 그런 세트가 없으면(세트 수가 늘었을 때) 지난번 마지막 본운동 세트를 본다.
  * 목표 횟수나 목표 RPE가 지난번과 다르면 무게를 환산한다(nextWeight).
  * 워밍업 세트는 올리지 않고 지난번 무게를 그대로 쓴다.
  */
 export function carriedWeight(
   rs: ProgramSet,
   prev: SetEntry[] | undefined,
-  i: number,
+  order: number,
   step: number,
   bodyweight = false,
 ): number | null {
-  const same = prev?.[i];
-  if (rs.type === 'warmup') return (same?.type === 'warmup' && same.done ? same.weight : null) ?? rs.weight;
+  const same = prevSetAt(prev, rs.type, order);
+  if (rs.type === 'warmup') return (same?.done ? same.weight : null) ?? rs.weight;
   const work = (prev ?? []).filter((s) => s.done && s.type !== 'warmup');
-  const base = same && same.done && same.type !== 'warmup' ? same : work[work.length - 1];
+  const base = same?.done ? same : work[work.length - 1];
   return nextWeight(base, step, { reps: rs.reps, rpe: rs.targetRpe }, bodyweight)?.weight ?? rs.weight;
 }
 
@@ -71,7 +72,7 @@ export function planFromProgram(
         variation: item.variation,
         equipment: { ...(prev?.equipment ?? NO_EQUIPMENT) },
         note: '',
-        sets: item.sets.map((rs, i) => entrySet(rs, carriedWeight(rs, prev?.sets, i, step, bodyweight))),
+        sets: item.sets.map((rs, i) => entrySet(rs, carriedWeight(rs, prev?.sets, setOrder(item.sets, i), step, bodyweight))),
         programId: program.id,
       };
       if (item.weightStep != null) entry.weightStep = item.weightStep;
@@ -182,11 +183,13 @@ export function programChanges(
       continue;
     }
     items.push({ ...item, sets });
-    notes.push(
-      sets.length !== item.sets.length
-        ? `${exerciseName(item.exerciseId)} ${item.sets.length}세트 → ${sets.length}세트`
-        : `${exerciseName(item.exerciseId)} 세트 구성 변경`,
-    );
+    const name = exerciseName(item.exerciseId);
+    // 워밍업이 없는 프로그램에 워밍업을 넣은 것은 세트 수가 늘었다고 하지 않고 따로 적는다
+    const warmups = item.sets.some((x) => x.type === 'warmup') ? 0 : sets.filter((x) => x.type === 'warmup').length;
+    if (warmups > 0) notes.push(`${name} 워밍업 ${warmups}세트 추가`);
+    const rest = warmups > 0 ? sets.filter((x) => x.type !== 'warmup') : sets;
+    if (rest.length !== item.sets.length) notes.push(`${name} ${item.sets.length}세트 → ${rest.length}세트`);
+    else if (!sameShape(item.sets, rest)) notes.push(`${name} 세트 구성 변경`);
   }
   for (const entry of added) {
     if (items.some((x) => x.exerciseId === entry.exerciseId)) continue;

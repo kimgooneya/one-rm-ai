@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Chip, Icon, Num, Sheet, Title, confirm, notify, s } from '../components/ui';
+import { Chip, Icon, Label, Num, Sheet, Title, confirm, notify, s } from '../components/ui';
 import { DurationWheels, StepWheels } from '../components/Wheel';
+import { BAR_WEIGHT_MAX } from '../components/WorkoutSheets';
 import { exportCsv, pickBackup } from '../lib/backup';
 import { sessionsToCsv } from '../lib/csv';
 import { fmtDuration, fmtNum } from '../lib/format';
 import { weightStepFor } from '../lib/plan';
+import { PLATE_OPTIONS, defaultBarbell, withPlateToggled, withoutBarWeights } from '../lib/plates';
 import { dateKeyOf, fmtDateKey, latestBody } from '../lib/profile';
 import { withDefaultRestTarget } from '../lib/rest';
 import { useBackupExport } from '../lib/useBackupExport';
@@ -20,12 +22,13 @@ const THEMES: [ThemeSetting, string][] = [
 ];
 
 export function SettingsScreen(props: { onOpenProfile: () => void }) {
-  const { settings, setSettings, sessions, restoreBackup, active, exerciseById, exerciseName } = useStore();
+  const { settings, setSettings, sessions, unreadable, restoreBackup, active, exerciseById, exerciseName } = useStore();
   const exportAll = useBackupExport();
   const [busy, setBusy] = useState(false);
   const bodyWeight = latestBody(settings.bodyLog, 'weight');
-  const [sheet, setSheet] = useState<'step' | 'rest' | null>(null);
+  const [sheet, setSheet] = useState<'step' | 'bar' | 'rest' | null>(null);
   const step = weightStepFor(settings);
+  const barbell = defaultBarbell(settings);
 
   const closeSheet = () => setSheet(null);
 
@@ -75,7 +78,7 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
               active={settings.unit === u}
               onPress={() => {
                 if (u === settings.unit) return;
-                setSettings({ ...settings, unit: u, weightStep: undefined });
+                setSettings({ ...withoutBarWeights(settings), unit: u, weightStep: undefined });
               }}
             />
           ))}
@@ -84,6 +87,11 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
       <Row label="기본 증량 폭" onPress={() => setSheet('step')}>
         <Text style={s.sub}>
           <Num style={st.value}>{fmtNum(step, 2)}</Num> {settings.unit}
+        </Text>
+      </Row>
+      <Row label="바와 원판" onPress={() => setSheet('bar')}>
+        <Text style={s.sub}>
+          바 <Num style={st.value}>{fmtNum(barbell.weight, 2)}</Num> {settings.unit}
         </Text>
       </Row>
       <Row label="기본 휴식 시간" onPress={() => setSheet('rest')}>
@@ -126,6 +134,7 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
       <Text style={[s.hint, { marginTop: 12, lineHeight: 18 }]}>
         기록은 이 기기에만 저장됩니다. 앱을 지우거나 기기를 바꾸면 사라지므로 주기적으로 파일로 내보내 두세요.
         내보낸 파일을 실제로 저장했는지는 앱이 알 수 없습니다. CSV는 표 계산 앱에서 보는 용도이고 다시 가져올 수 없습니다.
+        {unreadable > 0 ? ` 읽지 못한 기록 ${unreadable}개는 내보낸 파일에 들어가지 않습니다.` : ''}
         {active ? ' 가져오기는 진행 중인 운동을 끝낸 뒤에 할 수 있습니다.' : ''}
       </Text>
 
@@ -141,6 +150,34 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
           프로그램에서 따로 정하지 않은 운동은 이 증량 폭을 씁니다. 지난번 그 세트를 실패 없이 계획한 횟수만큼 하고 목표 RPE를
           넘지 않았을 때만 지난번 무게에 이만큼 더하고, 아니면 같은 무게로 갑니다. 프로그램으로 시작하면 이 무게가 미리 채워지고,
           그 밖에는 다음에 할 세트 아래에 추천 무게로 나옵니다.
+        </Text>
+      </Sheet>
+
+      <Sheet visible={sheet === 'bar'} onClose={closeSheet} title="바와 원판">
+        <Label>기본 바 무게</Label>
+        <StepWheels
+          key={settings.unit}
+          label="기본 바 무게"
+          unit={settings.unit}
+          value={barbell.weight}
+          max={BAR_WEIGHT_MAX}
+          onChange={(v) => setSettings({ ...settings, barWeight: v })}
+        />
+        <Label style={{ marginTop: 20 }}>가진 원판 ({settings.unit})</Label>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+          {PLATE_OPTIONS[settings.unit].map((p) => (
+            <Chip
+              key={p}
+              label={String(p)}
+              a11y={`원판 ${p}${settings.unit}`}
+              active={barbell.plates.includes(p)}
+              onPress={() => setSettings(withPlateToggled(settings, p))}
+            />
+          ))}
+        </View>
+        <Text style={st.about}>
+          운동 중에 바벨 운동의 무게를 고르면 한쪽에 끼울 원판을 여기서 고른 크기로 계산해 보여 줍니다. 워밍업 세트의 무게도 이
+          원판으로 맞춥니다. 바 무게가 다른 운동은 운동 중 화면의 운동 옵션에서 따로 정합니다.
         </Text>
       </Sheet>
 

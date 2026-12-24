@@ -80,6 +80,25 @@ const e = (id: string, name: string, ...muscles: Muscle[]): Exercise => ({ id, n
 /** 맨몸 운동 */
 const bw = (x: Exercise): Exercise => ({ ...x, bodyweight: true });
 
+/**
+ * 기본 운동 중 바벨로 하는 것. 무게 창에 원판을 보여 주고 워밍업을 빈 바부터 만든다.
+ * 바가 제각각인 운동(스컬 크러셔의 EZ 바 등)은 넣지 않는다. 운동 옵션에서 운동마다 바꿀 수 있다.
+ */
+export const BARBELL_EXERCISES: ReadonlySet<string> = new Set([
+  'squat',
+  'front-squat',
+  'deadlift',
+  'sumo-deadlift',
+  'romanian-deadlift',
+  'hip-thrust',
+  'bench-press',
+  'incline-bench-press',
+  'close-grip-bench-press',
+  'overhead-press',
+  'barbell-row',
+  'barbell-curl',
+]);
+
 export const BUILTIN_EXERCISES: Exercise[] = [
   e('squat', '스쿼트', 'quads', 'glutes'),
   e('front-squat', '프론트 스쿼트', 'quads', 'glutes'),

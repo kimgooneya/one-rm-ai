@@ -145,3 +145,13 @@ test('설정이 객체가 아니거나 항목의 모양이 틀리면 거절한�
   assert.equal(parse(file({ settings: undefined })).settings.unit, 'kg');
   assert.equal(parse(file({ settings: { restTargetSec: null } })).settings.restTargetSec, 180);
 });
+
+test('바와 원판 설정은 모양이 맞으면 그대로 두고 틀리면 거절한다', () => {
+  const file = (settings: object) => JSON.stringify({ app: 'one-rm-ai', version: 1, exportedAt: EXPORTED, sessions: [], settings });
+  const good = { barWeight: 15, plates: [20, 1.25], barByExercise: { squat: 25, 'leg-press': 'none', custom: 'default' } };
+  const read = parseBackup(file(good), DEFAULTS).settings;
+  assert.deepEqual({ barWeight: read.barWeight, plates: read.plates, barByExercise: read.barByExercise }, good);
+  for (const broken of [{ barWeight: '20' }, { plates: 20 }, { plates: ['20'] }, { plates: [0] }, { barByExercise: { squat: 'ez' } }, { barByExercise: [] }]) {
+    assert.throws(() => parseBackup(file(broken), DEFAULTS), /가져오지 않았습니다/, JSON.stringify(broken));
+  }
+});

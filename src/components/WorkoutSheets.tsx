@@ -2,9 +2,14 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { EQUIPMENT, RPE_OPTIONS, SET_TYPES, SET_TYPE_LABEL } from '../data/exercises';
 import { c, r, rpeColor, themed } from '../theme';
-import type { ExerciseEntry, SetEntry } from '../types';
+import { fmtNum } from '../lib/format';
+import { platesFor, platesText, type Barbell } from '../lib/plates';
+import type { BarSetting, ExerciseEntry, SetEntry } from '../types';
 import { Button, Chip, Label, Num, Sheet, TextField, s } from './ui';
-import { DurationWheels, HoldWheels, RepsWheel, WeightWheels } from './Wheel';
+import { DurationWheels, HoldWheels, RepsWheel, StepWheels, WeightWheels } from './Wheel';
+
+/** 바 무게 휠의 끝. 트랩 바(60lb 안팎)까지 고를 수 있게 둔다 */
+export const BAR_WEIGHT_MAX = 100;
 
 /** 운동 중 화면에서 여는 시트들. 대상이 null이면 닫힌 상태다 */
 
@@ -95,6 +100,25 @@ export function RpeSheet(props: {
   );
 }
 
+/** 한쪽에 끼울 원판 한 줄. 만들 수 없는 무게면 까닭과 가장 가까운 무게를 보여 준다 */
+function PlateLine(props: { weight: number; bar: Barbell; unit: string }) {
+  const { weight, bar, unit } = props;
+  const load = platesFor(weight, bar);
+  const label = load.exact ? '한쪽 원판' : weight < bar.weight ? `바(${fmtNum(bar.weight, 2)}${unit})보다 가벼움` : '원판으로 맞출 수 없음';
+  return (
+    <View style={st.plateLine}>
+      <Text style={s.sub}>{label}</Text>
+      {load.exact ? (
+        load.perSide.length ? <Num style={st.plateNum}>{platesText(load.perSide)}</Num> : <Text style={st.plateBare}>빈 바</Text>
+      ) : (
+        <Text style={s.sub}>
+          가장 가까운 무게 <Num style={st.plateNum}>{fmtNum(load.weight, 2)}</Num> {unit}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 /**
  * 세트의 무게를 굴려서 고른다. "확인"을 눌러야 적히고, 닫으면 그대로 둔다.
  * 무게가 비어 있으면 start(지난번 무게 등)에서 시작한다.
@@ -106,6 +130,8 @@ export function WeightSheet(props: {
   start: number;
   /** 맨몸 운동이면 몸에 더한 무게나 덜어 준 보조 무게를 고른다. 보조 무게는 음수로 적힌다 */
   bodyweight?: boolean;
+  /** 바벨 운동이면 한쪽에 끼울 원판을 휠 아래에 보여 준다 */
+  bar?: Barbell | null;
   onPick: (weight: number) => void;
   onClose: () => void;
 }) {
@@ -140,6 +166,7 @@ export function WeightSheet(props: {
           <View style={{ alignSelf: 'center' }}>
             <WeightWheels label="무게" value={draft} onChange={setDraft} unit={props.unit} />
           </View>
+          {props.bar && <PlateLine weight={draft} bar={props.bar} unit={props.unit} />}
           <Button label="확인" large style={{ marginTop: 16 }} onPress={() => props.onPick(assist && draft > 0 ? -draft : draft)} />
         </View>
       )}
@@ -260,13 +287,40 @@ export function SetDetailSheet(props: {
   );
 }
 
-/** 운동의 휴식 시간, 변형, 사용 장비, 메모를 고치거나 운동을 지운다 */
+/** 이 운동에 쓰는 바를 고른다: 설정의 기본 바, 따로 정한 무게, 바벨 아님 */
+function BarField(props: { value: BarSetting; defaultWeight: number; unit: string; onChange: (v: BarSetting) => void }) {
+  const { value, defaultWeight, unit, onChange } = props;
+  const own = typeof value === 'number';
+  return (
+    <View>
+      <Label>바 무게</Label>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+        <Chip label={`기본 바 ${fmtNum(defaultWeight, 2)}${unit}`} active={value === 'default'} onPress={() => onChange('default')} />
+        <Chip label="다른 무게" active={own} onPress={() => !own && onChange(defaultWeight)} />
+        <Chip label="바벨 아님" active={value === 'none'} onPress={() => onChange('none')} />
+      </View>
+      {own && (
+        <View style={{ marginTop: 10 }}>
+          <StepWheels label="이 운동의 바 무게" unit={unit} value={value} max={BAR_WEIGHT_MAX} onChange={onChange} />
+        </View>
+      )}
+      <Text style={[s.sub, { marginTop: 6 }]}>
+        바벨 운동이면 무게를 고를 때 한쪽에 끼울 원판이 나오고, 워밍업을 빈 바부터 만듭니다. 다음에 이 운동을 할 때도 그대로
+        씁니다.
+      </Text>
+    </View>
+  );
+}
+
+/** 운동의 휴식 시간, 바 무게, 변형, 사용 장비, 메모를 고치거나 운동을 지운다 */
 export function EntryOptionsSheet(props: {
   entry: ExerciseEntry | null;
   title: string;
   /** 이 운동의 휴식 시간(초). 저장된 기록을 고칠 때는 넘기지 않고, 그러면 휴식 시간 항목이 없다 */
   restTarget?: number;
   onRestTarget?: (sec: number) => void;
+  /** 이 운동에 쓰는 바. 저장된 기록을 고칠 때와 맨몸 운동에는 넘기지 않고, 그러면 바 무게 항목이 없다 */
+  bar?: { value: BarSetting; defaultWeight: number; unit: string; onChange: (v: BarSetting) => void };
   onChange: (fn: (x: ExerciseEntry) => ExerciseEntry) => void;
   onDelete: () => void;
   onClose: () => void;
@@ -284,6 +338,7 @@ export function EntryOptionsSheet(props: {
               그대로 씁니다.
             </Text>
           </View>}
+          {props.bar && <BarField {...props.bar} />}
           <View>
             <Label>변형 (바 위치, 스탠스, 그립, 정지 여부 등)</Label>
             <TextField
@@ -328,5 +383,17 @@ const st = themed(() => ({
     borderWidth: 1.5,
     borderColor: 'transparent',
   },
+  plateLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    minHeight: 44,
+    marginTop: 14,
+    borderTopWidth: 1,
+    borderColor: c.border,
+  },
+  plateNum: { fontSize: 26, flexShrink: 1, textAlign: 'right' },
+  plateBare: { color: c.text, fontSize: 17, fontWeight: '800' },
   rpeOptNum: { width: 50, fontSize: 28 },
 }));

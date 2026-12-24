@@ -31,6 +31,8 @@ interface Store {
   /** 불러올 때 읽지 못한 것. 없으면 null */
   lost: { sessions: number; parts: DamagedPart[] } | null;
   dismissLost: () => void;
+  /** 기기에 있지만 읽지 못한 기록의 수. 알림을 닫아도 남고, 내보낸 파일에는 들어가지 않는다 */
+  unreadable: number;
   /** 화면에는 있지만 아직 기기에 저장하지 못한 것이 있다 */
   saveFailed: boolean;
   retrySave: () => void;
@@ -112,6 +114,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [lost, setLost] = useState<Store['lost']>(null);
+  const [unreadable, setUnreadable] = useState(0);
   const [saveFailed, setSaveFailed] = useState(false);
   const [settings, setSettingsState] = useState<Settings>(DEFAULT_SETTINGS);
   const [custom, setCustom] = useState<Exercise[]>([]);
@@ -137,6 +140,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setSessions(sorted);
     setActive(d.active);
     setPrograms(d.programs);
+    setUnreadable(d.unreadable);
     setLost(d.unreadable || d.damaged.length ? { sessions: d.unreadable, parts: d.damaged } : null);
     setLoadFailed(false);
     setReady(true);
@@ -347,6 +351,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     reload,
     lost,
     dismissLost: () => setLost(null),
+    unreadable,
     saveFailed,
     retrySave: () => void storage.retry(),
     settings,
