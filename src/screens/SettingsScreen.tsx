@@ -5,6 +5,7 @@ import { DurationWheels, StepWheels } from '../components/Wheel';
 import { exportBackup, pickBackup } from '../lib/backup';
 import { fmtDuration, fmtNum } from '../lib/format';
 import { weightStepFor } from '../lib/plan';
+import { poseVideoAvailable } from '../lib/poseVideo';
 import { latestBody } from '../lib/profile';
 import { withDefaultRestTarget } from '../lib/rest';
 import { useStore } from '../store';
@@ -17,7 +18,7 @@ const THEMES: [ThemeSetting, string][] = [
   ['system', '기기 설정'],
 ];
 
-export function SettingsScreen(props: { onOpenProfile: () => void }) {
+export function SettingsScreen(props: { onOpenProfile: () => void; onOpenFormCheck: () => void }) {
   const { settings, setSettings, sessions, buildBackup, restoreBackup, active } = useStore();
   const [busy, setBusy] = useState(false);
   const bodyWeight = latestBody(settings.bodyLog, 'weight');
@@ -102,6 +103,12 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
         </View>
       </Row>
       </Group>
+
+      {poseVideoAvailable && (
+        <Group title="시험 기능">
+          <Row label="자세 분석" onPress={props.onOpenFormCheck} />
+        </Group>
+      )}
 
       <Group title="백업" right={`기록 ${sessions.length}개`}>
       <Row label="기록 내보내기" disabled={busy} onPress={() => run(() => exportBackup(buildBackup()))} />

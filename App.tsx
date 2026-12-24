@@ -6,6 +6,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Appearance, BackHandler, KeyboardAvoidingView, Platform, Pressable, Text, View, useColorScheme } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { CheckInScreen } from './src/screens/CheckInScreen';
+import { FormCheckScreen } from './src/screens/FormCheckScreen';
 import { FinishScreen } from './src/screens/FinishScreen';
 import { HistoryScreen, HistoryView } from './src/screens/HistoryScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
@@ -37,6 +38,7 @@ type Route =
   | { name: 'session'; id: string }
   | { name: 'edit'; id: string }
   | { name: 'profile' }
+  | { name: 'formcheck' }
   | { name: 'program'; id: string | null };
 
 const TABS: [Tab, string, IconName][] = [
@@ -137,6 +139,8 @@ function Root() {
     body = <SessionEditScreen id={route.id} onDone={() => openSession(route.id)} backRef={editBack} />;
   } else if (route.name === 'profile') {
     body = <ProfileScreen onBack={toTabs} />;
+  } else if (route.name === 'formcheck') {
+    body = <FormCheckScreen onBack={toTabs} />;
   } else if (route.name === 'program') {
     // 기록 상세에서 열었어도 끝나면 프로그램 탭으로 간다. 만든 프로그램이 거기 있다
     body = (
@@ -164,7 +168,7 @@ function Root() {
           {tab === 'programs' && <ProgramsScreen onOpenProgram={(id) => setRoute({ name: 'program', id })} />}
           {tab === 'history' && <HistoryScreen view={historyView} onViewChange={setHistoryView} onOpenSession={openSession} />}
           {tab === 'stats' && <StatsScreen />}
-          {tab === 'settings' && <SettingsScreen onOpenProfile={() => setRoute({ name: 'profile' })} />}
+          {tab === 'settings' && <SettingsScreen onOpenProfile={() => setRoute({ name: 'profile' })} onOpenFormCheck={() => setRoute({ name: 'formcheck' })} />}
         </View>
         {active && tab !== 'home' && <ActiveBar session={active} onPress={() => setRoute({ name: 'workout' })} />}
         <View style={st.tabBar}>
