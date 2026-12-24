@@ -186,6 +186,8 @@ export interface Settings {
   bodyWeight?: number | null;
   /** 첫 실행 화면을 마쳤는지. 예전 설정과 백업에는 없다(lib/profile.ts의 withProfile이 채운다) */
   onboarded?: boolean;
+  /** 백업 파일을 마지막으로 내보낸 시각. 백업을 가져오면 그 파일을 내보낸 시각이다. 예전 설정과 백업에는 없다 */
+  lastBackupAt?: number;
 }
 
 /** 어느 날 잰 몸. 숫자는 표시 단위(unit) 그대로이고 적지 않은 항목은 null이다 */
