@@ -215,3 +215,24 @@ test('기록 요약에 묶음을 적는다', () => {
   assert.match(sessionDigest(src, s), /- 묶음: A \+ B/);
   assert.doesNotMatch(sessionDigest(src, { ...s, exercises: s.exercises.slice(0, 1) }), /묶음/);
 });
+
+test('다른 프로그램에서 온 운동이 사이에 있어도 새 묶음이 저장되고 다시 묻지 않는다', () => {
+  const name = (id: string) => id;
+  // p2의 X는 p1에서 불러와서 오늘 목록은 X, A, B이고 A와 B는 이웃한다
+  const p1 = program('p1', item('X'));
+  const run = (...items: ProgramItem[]) => {
+    const p2 = program('p2', ...items);
+    const plan = planFromPrograms([p1, p2], [], settings, not);
+    const today = session(linkNext(plan, plan.findIndex((x) => x.exerciseId === 'A')));
+    const change = programChanges(p2, today, name)!;
+    assert.deepEqual(change.notes, ['A + B 묶음']);
+    assert.equal(programChanges(change.program, today, name), null);
+    // 다음에 불러와도 묶여 있다
+    assert.match(groups(planFromPrograms([p1, change.program], [], settings, not)), /AB/);
+    return groups(change.program.items);
+  };
+  assert.equal(run(item('A'), item('X'), item('B'), item('C')), 'AB X C');
+  // X가 원래 A나 B와 묶여 있었으면 그 묶음도 지킨다
+  assert.equal(run(item('A', 'g'), item('X', 'g'), item('B')), 'AXB');
+  assert.equal(run(item('A'), item('X', 'g'), item('B', 'g')), 'AXB');
+});

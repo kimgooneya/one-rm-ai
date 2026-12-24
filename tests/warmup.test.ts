@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { matchPrevSets, nextWeight } from '../src/lib/plan';
+import { matchPrevSets } from '../src/lib/matchSets';
+import { nextWeight } from '../src/lib/plan';
 import { defaultBarbell } from '../src/lib/plates';
 import { entrySet, planFromProgram, programChanges } from '../src/lib/program';
 import { warmupSets, warmupsFor, withWarmups } from '../src/lib/warmup';
@@ -68,18 +69,19 @@ test('워밍업을 넣어도 본 세트는 지난번 같은 순서의 본 세트
   const last = [100, 95, 90].map((w) => did(work(w)));
   const today = entry([work(100), work(95), work(90)]);
   const sets = withWarmups(today, warmupsFor(today, plain, 'kg', bar)).sets;
-  assert.deepEqual(matchPrevSets(last, sets).map((s) => s?.weight), [undefined, undefined, undefined, undefined, 100, 95, 90]);
-  assert.equal(nextWeight(matchPrevSets(last, sets)[4], 2.5, { reps: 5, rpe: 8 }, false)?.weight, 102.5);
+  assert.deepEqual(matchPrevSets([last], sets, 2.5).map((s) => s?.weight), [undefined, undefined, undefined, undefined, 100, 95, 90]);
+  assert.equal(nextWeight(matchPrevSets([last], sets, 2.5)[4], 2.5, { reps: 5, rpe: 8 }, false)?.weight, 102.5);
 });
 
 test('지난번에만 워밍업이 있어도 본 세트끼리, 워밍업끼리 견준다', () => {
   const first = entry([work(100), work(95)]);
   const last = withWarmups(first, warmupsFor(first, plain, 'kg', bar)).sets.map(did);
   const plainToday = [work(), work(), work()];
-  assert.deepEqual(matchPrevSets(last, plainToday).map((s) => s?.weight), [100, 95, undefined]);
+  // 하나 늘어난 세트는 목표가 같은 마지막 세트를 본다
+  assert.deepEqual(matchPrevSets([last], plainToday, 2.5).map((s) => s?.weight), [100, 95, 95]);
   const today = [entrySet(rs({ type: 'warmup', reps: 10 }), 20), work()];
-  assert.deepEqual(matchPrevSets(last, today).map((s) => s?.weight), [20, 100]);
-  assert.equal(matchPrevSets(undefined, today)[0], undefined);
+  assert.deepEqual(matchPrevSets([last], today, 2.5).map((s) => s?.weight), [20, 100]);
+  assert.equal(matchPrevSets([], today, 2.5)[0], undefined);
 });
 
 test('지난번에 워밍업을 넣었어도 프로그램의 무게는 같은 순서의 본 세트에서 이어진다', () => {
@@ -133,14 +135,14 @@ test('워밍업 하나를 여러 번 건너뛰어도 나머지 워밍업 무게�
   }
 });
 
-test('워밍업의 짝은 횟수로 찾고, 확실하지 않으면 프로그램의 무게를 쓴다', () => {
+test('워밍업의 짝은 횟수로 찾고, 횟수가 같으면 무게가 가까운 쪽으로 정한다', () => {
   const w = (weight: number, reps: number) => rs({ type: 'warmup', weight, reps, targetRpe: null });
   const plan = (sets: ProgramSet[], last: ProgramSet[]) => {
     const p: Program = { ...program, items: [{ ...program.items[0], sets: [...sets, rs()] }] };
     return perform(p, [session([entry([...last.map((x) => did(entrySet(x, x.weight))), did(work())])])], []).plan.slice(0, sets.length);
   };
-  // 5회가 둘인데 하나만 남았으면 어느 것인지 모른다. 3회는 확실하다
-  assert.deepEqual(plan([w(20, 5), w(40, 5), w(60, 3)], [w(45, 5), w(65, 3)]), [20, 40, 65]);
+  // 5회가 둘인데 하나만 남았으면 무게가 가까운 쪽(40)이다. 3회는 확실하다
+  assert.deepEqual(plan([w(20, 5), w(40, 5), w(60, 3)], [w(45, 5), w(65, 3)]), [20, 45, 65]);
   // 수가 같으면 횟수가 달라도 순서대로
   assert.deepEqual(plan([w(20, 10), w(40, 5)], [w(25, 8), w(45, 4)]), [25, 45]);
   // 지난번에 하나 더 했다
@@ -148,7 +150,7 @@ test('워밍업의 짝은 횟수로 찾고, 확실하지 않으면 프로그램�
   // 하나를 빼고 하나를 직접 더해 수가 같아진 경우. 직접 더한 세트에는 계획값이 없다
   const extra = { ...did(entrySet(w(90, 1), 90)), plannedReps: undefined };
   const last = [...[w(40, 5), w(60, 3)].map((x) => did(entrySet(x, x.weight))), extra];
-  assert.deepEqual(matchPrevSets(last, [w(20, 10), w(40, 5), w(60, 3)]).map((s) => s?.weight), [undefined, 40, 60]);
+  assert.deepEqual(matchPrevSets([last], [w(20, 10), w(40, 5), w(60, 3)], 2.5).map((s) => s?.weight), [undefined, 40, 60]);
 });
 
 test('탑 세트나 백오프를 건너뛰어도 다른 목표의 무게로 올리지 않는다', () => {
@@ -158,24 +160,21 @@ test('탑 세트나 백오프를 건너뛰어도 다른 목표의 무게로 올�
   const after = (sets: ProgramSet[], skip: number[]) => perform(make(sets), [perform(make(sets), [], skip).saved], []).plan;
   const sets = [top, back(105, 5), back(90, 8)];
   assert.deepEqual(after(sets, []), [122.5, 107.5, 92.5]);
-  // 건너뛰지 않은 세트는 제 무게에서 이어진다. 건너뛴 세트는 다른 세트의 무게를 표로 환산한다
-  assert.deepEqual(after(sets, [1]).filter((_, i) => i !== 1), [122.5, 92.5]);
-  assert.ok(after(sets, [1])[1]! <= 107.5);
-  assert.deepEqual(after(sets, [0]).slice(1), [107.5, 92.5]);
-  assert.ok(after(sets, [0])[0]! <= 122.5);
-  // 표에 없는 횟수(15회)는 환산할 수 없으므로 탑 세트 무게를 쓰지 않고 프로그램의 무게로 간다
+  // 건너뛰지 않은 세트는 제 무게에서 이어지고, 한 적이 없는 세트는 프로그램의 무게다
+  assert.deepEqual(after(sets, [1]), [122.5, 105, 92.5]);
+  assert.deepEqual(after(sets, [0]), [120, 107.5, 92.5]);
   assert.deepEqual(after([top, back(60, 15)], [1]), [122.5, 60]);
 });
 
-test('목표가 같은 본 세트를 건너뛰었으면 될 수 있는 것 중 가벼운 무게에서 잇는다', () => {
+test('무게로도 가릴 수 없는 본 세트는 될 수 있는 것 중 가벼운 무게에서 잇는다', () => {
   const last = (...weights: number[]) => weights.map((w) => did(work(w)));
   const plan = [rs(), rs(), rs()];
-  const matched = (sets: SetEntry[]) => matchPrevSets(sets, plan).map((s) => s?.weight);
-  // 점점 올리는 세트(60, 80, 100)에서 앞이나 가운데를 뺀 경우. 두 번째가 100으로 뛰지 않는다
-  assert.deepEqual(matched(last(80, 100)), [80, 80, undefined]);
-  assert.deepEqual(matched(last(100, 90)), [100, 90, undefined]);
+  const matched = (sets: SetEntry[]) => matchPrevSets([sets], plan, 2.5).map((s) => s?.weight);
+  // 계획이 셋 다 100이라 어느 세트인지 모른다. 두 번째가 100으로 뛰지 않는다
+  assert.deepEqual(matched(last(80, 100)), [80, 80, 100]);
+  assert.deepEqual(matched(last(100, 90)), [100, 90, 90]);
   // 오늘 세트를 하나 더해도 나머지의 짝은 그대로다
   const today = [work(60), work(80), work(100)];
   const added = { ...work(100), plannedReps: undefined };
-  assert.deepEqual(matchPrevSets(last(60, 80, 100), [...today, added]).map((s) => s?.weight), [60, 80, 100, undefined]);
+  assert.deepEqual(matchPrevSets([last(60, 80, 100)], [...today, added], 2.5).map((s) => s?.weight), [60, 80, 100, undefined]);
 });

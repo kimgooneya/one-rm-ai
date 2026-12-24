@@ -22,7 +22,7 @@ function rs(patch: Partial<ProgramSet> = {}): ProgramSet {
 
 /** 본운동 세트만 있는 프로그램에서 rs가 order번째일 때의 무게 */
 const carriedWeight = (r: ProgramSet, prev: SetEntry[] | undefined, order: number, step: number, bodyweight = false) =>
-  carriedWeights(Array.from({ length: order + 1 }, () => r), prev, step, bodyweight)[order];
+  carriedWeights(Array.from({ length: order + 1 }, () => r), prev ? [prev.filter((s) => s.done)] : [], step, bodyweight)[order];
 
 function done(patch: Partial<SetEntry> = {}): SetEntry {
   return {

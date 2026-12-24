@@ -1,7 +1,7 @@
 import { rpeRatio } from './calc';
 import { newId } from './format';
 import { regroup } from './superset';
-import type { ExerciseEntry, Session, SetEntry, SetType, Settings, Unit } from '../types';
+import type { ExerciseEntry, Session, SetEntry, Settings, Unit } from '../types';
 
 /**
  * 계획과 수행을 구분하는 순수 함수 모음. React Native를 import하지 않는다.
@@ -58,96 +58,6 @@ export function isOffPlan(s: SetEntry): boolean {
   const repsOff = s.plannedReps != null && s.plannedReps !== s.reps;
   const holdOff = s.plannedHoldSec != null && s.plannedHoldSec !== (s.holdSec ?? null);
   return weightOff || repsOff || holdOff;
-}
-
-/** 지난 기록과 짝지을 오늘의 세트. 진행 중인 세트(SetEntry)와 프로그램의 세트(ProgramSet)를 모두 받는다 */
-type Target = Pick<SetEntry, 'type' | 'reps' | 'holdSec' | 'plannedReps' | 'plannedRpe' | 'plannedHoldSec'> & { targetRpe?: number | null };
-
-const isWarmup = (s: { type: SetType }) => s.type === 'warmup';
-/** 계획에서 온 세트인지. 운동 중에 직접 더한 세트에는 계획값이 없다 */
-const isPlanned = (s: Target) => s.plannedReps !== undefined || s.targetRpe !== undefined;
-
-/** 세트를 알아보는 목표값. 워밍업은 횟수만 보고, 본운동 세트는 유형과 목표 RPE까지 본다 */
-function targetKey(s: Target): string {
-  const amount = [s.plannedReps ?? s.reps, s.plannedHoldSec ?? s.holdSec ?? null];
-  return JSON.stringify(isWarmup(s) ? amount : [s.type, s.plannedRpe ?? s.targetRpe ?? null, ...amount]);
-}
-
-/** short의 값이 순서를 지키며 long에 들어갈 때, 값마다 갈 수 있는 가장 앞자리와 가장 뒷자리. 들어가지 않으면 null */
-function placements(short: string[], long: string[]): { first: number; last: number }[] | null {
-  const out: { first: number; last: number }[] = [];
-  let at = -1;
-  for (const k of short) {
-    at = long.indexOf(k, at + 1);
-    if (at < 0) return null;
-    out.push({ first: at, last: at });
-  }
-  at = long.length;
-  for (let j = short.length - 1; j >= 0; j--) {
-    at = long.lastIndexOf(short[j], at - 1);
-    out[j].last = at;
-  }
-  return out;
-}
-
-/** 워밍업끼리, 또는 본운동 세트끼리 짝짓는다. 결과는 today와 같은 순서다 */
-function matchKind(prev: SetEntry[], today: Target[], warmup: boolean): (SetEntry | undefined)[] {
-  const planned = prev.filter(isPlanned);
-  const mixed = planned.length > 0 && planned.length < prev.length;
-  const keys = today.map(targetKey);
-  const same = [prev, planned].find((p) => p.length === today.length && p.every((s, i) => targetKey(s) === keys[i]));
-  if (same) return same;
-  // 수가 같고 목표만 다르면 목표를 고친 것이다
-  if (prev.length === today.length && !mixed) return prev;
-
-  for (const list of mixed ? [planned, prev] : [prev]) {
-    const prevKeys = list.map(targetKey);
-    if (list.length < today.length) {
-      // 지난번에 건너뛴 세트가 있다
-      const place = placements(prevKeys, keys);
-      if (!place) continue;
-      return today.map((_, i) => {
-        const sure = place.findIndex((p) => p.first === i && p.last === i);
-        if (sure >= 0) return list[sure];
-        if (warmup || i >= list.length) return undefined;
-        // 목표가 같은 세트 중 어느 것을 건너뛰었는지 알 수 없으면, 될 수 있는 것 중 가장 가벼운 세트를 본다
-        const options = list.filter((_s, j) => place[j].first <= i && i <= place[j].last && prevKeys[j] === keys[i]);
-        const lightest = Math.min(...options.map((s) => s.weight ?? 0));
-        return options.includes(list[i]) && (list[i].weight ?? 0) === lightest ? list[i] : options.find((s) => (s.weight ?? 0) === lightest);
-      });
-    }
-    const place = placements(keys, prevKeys);
-    if (place) return place.map((p) => (p.first === p.last || !warmup ? list[p.first] : undefined));
-  }
-
-  // 목표도 수도 달라졌다. 양쪽에 하나씩만 있는 목표는 서로 짝짓는다
-  const prevKeys = prev.map(targetKey);
-  const once = (list: string[], k: string) => list.indexOf(k) >= 0 && list.indexOf(k) === list.lastIndexOf(k);
-  return keys.map((k, i) =>
-    once(keys, k) && once(prevKeys, k) ? prev[prevKeys.indexOf(k)] : warmup && prev.length !== today.length ? undefined : prev[i],
-  );
-}
-
-/**
- * 오늘의 세트마다 견줄 지난 기록의 세트(없으면 undefined). 워밍업은 워밍업끼리, 본운동 세트는 본운동 세트끼리 짝짓는다.
- * 기록에는 완료한 세트만 남으므로 지난번에 건너뛴 세트가 있으면 줄 번호가 밀린다. 그래서 수가 다르면
- * 목표(횟수, 본운동 세트는 유형과 목표 RPE까지)의 순서를 보고 짝을 찾는다. 짝이 확실하지 않으면
- * 워밍업은 비워 두고, 본운동 세트는 될 수 있는 것 중 가벼운 쪽을 고른다.
- */
-export function matchPrevSets(prev: SetEntry[] | undefined, today: Target[]): (SetEntry | undefined)[] {
-  const out: (SetEntry | undefined)[] = today.map(() => undefined);
-  for (const warmup of [true, false]) {
-    const last = (prev ?? []).filter((s) => isWarmup(s) === warmup);
-    let at = today.map((_, i) => i).filter((i) => isWarmup(today[i]) === warmup);
-    // 오늘 직접 더한 세트는 지난번과 수가 맞을 때만 짝짓는다
-    const planned = at.filter((i) => isPlanned(today[i]));
-    if (planned.length > 0 && last.length !== at.length) at = planned;
-    if (last.length === 0 || at.length === 0) continue;
-    matchKind(last, at.map((i) => today[i]), warmup).forEach((s, k) => {
-      out[at[k]] = s;
-    });
-  }
-  return out;
 }
 
 /** 수행한 세트 수와 전체(목표) 세트 수 */

@@ -12,9 +12,10 @@ import { exerciseHistory, lastEntry, setE1rm } from '../lib/calc';
 import { entryTags, setSummary } from '../lib/describe';
 import { isPaused, pauseSession, resumeSession, sessionDurationSec } from '../lib/duration';
 import { fmtDuration, fmtNum, fmtShortDate } from '../lib/format';
+import { exerciseRecords, matchPrevSets } from '../lib/matchSets';
 import { modeOf } from '../lib/mode';
 import { playRestAlarm, prepareRestAlarm } from '../lib/alarm';
-import { HOLD_REASON_LABEL, entryProgress, matchPrevSets, nextWeight, stepFor, weightStepFor } from '../lib/plan';
+import { HOLD_REASON_LABEL, entryProgress, nextWeight, stepFor, weightStepFor } from '../lib/plan';
 import { barSettingFor, barbellFor, defaultBarbell, withBarSetting } from '../lib/plates';
 import { restSecBefore, restState, restTargetFor, restTargetOf, withRestTarget, withRestTargetOf } from '../lib/rest';
 import { setInAppAlarm } from '../lib/restNotification';
@@ -120,14 +121,14 @@ function RestTimer(props: { session: Session; next: string | null; blocked: bool
   );
 }
 
-/** 무게나 횟수(버틴 시간)가 비어 있는 세트의 휠이 시작할 값: 바로 앞 세트, 없으면 지난 기록의 같은 순서 세트 */
-function wheelStart(key: 'weight' | 'reps' | 'holdSec', entry: ExerciseEntry, set: SetEntry, prev: ExerciseEntry | undefined): number {
+/** 무게나 횟수(버틴 시간)가 비어 있는 세트의 휠이 시작할 값: 바로 앞 세트, 없으면 지난번의 같은 세트 */
+function wheelStart(key: 'weight' | 'reps' | 'holdSec', entry: ExerciseEntry, set: SetEntry, prevSets: (SetEntry | undefined)[]): number {
   const i = entry.sets.indexOf(set);
   for (let k = i - 1; k >= 0; k--) {
     const v = entry.sets[k][key];
     if (v != null) return v;
   }
-  return matchPrevSets(prev?.sets, entry.sets)[i]?.[key] ?? 0;
+  return prevSets[i]?.[key] ?? 0;
 }
 
 export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void; onDiscarded: () => void }) {
@@ -150,7 +151,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   // 운동별 지난 기록과 역대 최고 e1RM
   const idsKey = active ? active.exercises.map((x) => x.exerciseId).join(',') : '';
   const refs = useMemo(() => {
-    const m = new Map<string, { prev: ReturnType<typeof lastEntry>; best: number | null }>();
+    const m = new Map<string, { prev: ReturnType<typeof lastEntry>; records: SetEntry[][]; best: number | null }>();
     for (const id of idsKey ? idsKey.split(',') : []) {
       if (m.has(id)) continue;
       const vals = exerciseHistory(sessions, id)
@@ -158,6 +159,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         .filter((v): v is number => v != null);
       m.set(id, {
         prev: lastEntry(sessions, id),
+        records: exerciseRecords(sessions, id),
         best: vals.length ? Math.max(...vals) : null,
       });
     }
@@ -219,7 +221,8 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
   const amountTarget = find(repsFor);
   const optionsEntry = active.exercises.find((x) => x.id === optionsFor) ?? null;
   const modeFor = (t: { entry: ExerciseEntry } | null) => modeOf(t ? exerciseById(t.entry.exerciseId) : undefined);
-  const prevEntryOf = (t: { entry: ExerciseEntry }) => refs.get(t.entry.exerciseId)?.prev?.entry;
+  const prevSetsOf = (entry: ExerciseEntry) =>
+    matchPrevSets(refs.get(entry.exerciseId)?.records ?? [], entry.sets, stepFor(entry, settings), modeFor({ entry }).bodyweight);
   // 횟수 칸을 누른 세트. 시간 기준 운동이면 횟수 창 대신 시간 창을 연다
   const repsTarget = modeFor(amountTarget).timed ? null : amountTarget;
   const timedTarget = modeFor(amountTarget).timed ? amountTarget : null;
@@ -289,7 +292,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
           const tags = entryTags(entry);
           const step = stepFor(entry, settings);
           const warmups = warmupsFor(entry, mode, u, barbellFor(settings, entry.exerciseId));
-          const prevSets = matchPrevSets(prev?.entry.sets, entry.sets);
+          const prevSets = prevSetsOf(entry);
           const progress = entryProgress(entry);
           const history = [
             `${progress.done}/${progress.total}세트`,
@@ -433,7 +436,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
         set={weightTarget?.set ?? null}
         title={weightTarget ? `무게 · ${exerciseName(weightTarget.entry.exerciseId)} ${setNo(weightTarget)}세트` : '무게'}
         unit={u}
-        start={weightTarget ? wheelStart('weight', weightTarget.entry, weightTarget.set, prevEntryOf(weightTarget)) : 0}
+        start={weightTarget ? wheelStart('weight', weightTarget.entry, weightTarget.set, prevSetsOf(weightTarget.entry)) : 0}
         bodyweight={modeFor(weightTarget).bodyweight}
         bar={weightTarget && !modeFor(weightTarget).bodyweight ? barbellFor(settings, weightTarget.entry.exerciseId) : null}
         onPick={(weight) => {
@@ -446,7 +449,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       <HoldSheet
         set={timedTarget?.set ?? null}
         title={timedTarget ? `시간 · ${exerciseName(timedTarget.entry.exerciseId)} ${setNo(timedTarget)}세트` : '시간'}
-        start={timedTarget ? wheelStart('holdSec', timedTarget.entry, timedTarget.set, prevEntryOf(timedTarget)) : 0}
+        start={timedTarget ? wheelStart('holdSec', timedTarget.entry, timedTarget.set, prevSetsOf(timedTarget.entry)) : 0}
         onPick={(holdSec) => {
           if (timedTarget) patchSet(timedTarget.entry.id, timedTarget.set.id, { holdSec });
           setRepsFor(null);
@@ -457,7 +460,7 @@ export function WorkoutScreen(props: { onFinish: () => void; onBack: () => void;
       <RepsSheet
         set={repsTarget?.set ?? null}
         title={repsTarget ? `횟수 · ${exerciseName(repsTarget.entry.exerciseId)} ${setNo(repsTarget)}세트` : '횟수'}
-        start={repsTarget ? wheelStart('reps', repsTarget.entry, repsTarget.set, prevEntryOf(repsTarget)) : 0}
+        start={repsTarget ? wheelStart('reps', repsTarget.entry, repsTarget.set, prevSetsOf(repsTarget.entry)) : 0}
         onPick={(reps) => {
           if (repsTarget) patchSet(repsTarget.entry.id, repsTarget.set.id, { reps });
           setRepsFor(null);
