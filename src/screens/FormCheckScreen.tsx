@@ -296,9 +296,9 @@ function Result({ uri, clip }: { uri: string; clip: PoseClip }) {
           onPress={barStep ? stopBar : startPick}
         />
       </View>
-      {barStep === 'pick' && <Text style={st.guide}>영상의 첫 장면에서 바벨 끝, 원판 한가운데를 누르세요.</Text>}
+      {barStep === 'pick' && <Text style={st.guide}>영상의 첫 장면에서 바벨 끝, 원판 한가운데를 누르세요. 원판을 끼우지 않은 빈 바는 잘 따라가지 못합니다.</Text>}
       {barStep === 'track' && <Text style={st.guide}>바벨을 따라가는 중입니다.</Text>}
-      {bar?.lost && <Text style={st.issue}>바벨이 가려져 도중에 놓쳤습니다. 경로는 놓친 곳까지만 그립니다.</Text>}
+      {bar?.lost && <Text style={st.issue}>바벨을 도중에 놓쳤습니다. 가려지거나 원판이 없는 빈 바면 놓치기 쉽습니다. 경로는 놓친 곳까지만 그립니다.</Text>}
       {bar && (
         <View style={{ marginTop: 16 }}>
           <Label>바벨 무게</Label>
