@@ -44,6 +44,38 @@ export function pointAt(clip: Pick<PoseClip, 'width' | 'height'>, frame: PoseFra
   return { x: frame.joints[i] * clip.width, y: frame.joints[i + 1] * clip.height };
 }
 
+const PAIRS = ['Shoulder', 'Elbow', 'Wrist', 'Hip', 'Knee', 'Ankle'] as const;
+/** 두 관절이 화면 높이의 이 비율보다 가까우면 한 점에 겹쳐 잡힌 것으로 보고 위치의 기준으로 삼지 않는다 */
+const OVERLAP = 0.02;
+
+/**
+ * 프레임 사이에서 뒤바뀐 왼쪽과 오른쪽을 바로잡는다. 비스듬히 찍힌 영상에서는 두 다리의 이름이 자주 서로 바뀌는데,
+ * 그대로 두면 편 다리와 굽힌 다리를 오가며 하지 않은 반복이 세어진다. 관절마다 앞 프레임과 가까운 쪽으로 잇는다.
+ * 첫 프레임에서 뒤바뀐 것은 알 수 없지만, 영상 내내 같은 다리를 재는 데는 문제가 없다.
+ */
+export function steadySides(clip: PoseClip): PoseClip {
+  const last = new Map<string, [Point, Point]>();
+  const gap = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+  const frames = clip.frames.map((f) => {
+    const joints = [...f.joints];
+    for (const name of PAIRS) {
+      let l = pointAt(clip, f, `left${name}`);
+      let r = pointAt(clip, f, `right${name}`);
+      if (!l || !r) continue;
+      const before = last.get(name);
+      if (before && gap(l, before[1]) + gap(r, before[0]) < gap(l, before[0]) + gap(r, before[1])) {
+        const a = JOINTS.indexOf(`left${name}`) * 3;
+        const b = JOINTS.indexOf(`right${name}`) * 3;
+        for (let k = 0; k < 3; k++) [joints[a + k], joints[b + k]] = [joints[b + k], joints[a + k]];
+        [l, r] = [r, l];
+      }
+      if (gap(l, r) > clip.height * OVERLAP) last.set(name, [l, r]);
+    }
+    return { ...f, joints };
+  });
+  return { ...clip, frames };
+}
+
 /** b를 꼭짓점으로 하는 각도(0–180도) */
 export function angleAt(a: Point, b: Point, d: Point): number {
   const u = Math.atan2(a.y - b.y, a.x - b.x);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { JOINTS, Joint, PoseClip, angleAt, clipAngles, clipQuality, deepestFrame, frameIndexAt, visibleSide } from '../src/lib/pose';
+import { JOINTS, Joint, PoseClip, angleAt, clipAngles, clipQuality, deepestFrame, frameIndexAt, pointAt, steadySides, visibleSide } from '../src/lib/pose';
 
 /** 픽셀 위치로 프레임을 만든다. 적지 않은 관절은 신뢰도 0 */
 function clipOf(poses: Partial<Record<Joint, [number, number, number?]>>[], width = 1080, height = 1920): PoseClip {
@@ -65,6 +65,26 @@ test('신뢰도가 낮은 관절은 재지 않는다', () => {
 
 test('visibleSide는 더 잘 보이는 쪽을 고른다', () => {
   assert.equal(visibleSide(clipOf([standing as never])), 'right');
+});
+
+test('steadySides는 프레임 사이에서 뒤바뀐 두 다리를 바로잡는다', () => {
+  // 비스듬히 찍힌 실제 영상에서 나온 모양: 두 무릎이 서로 바뀌거나 한 점에 겹쳐 잡힌다
+  const L: [number, number] = [240, 1300];
+  const R: [number, number] = [440, 1300];
+  const clip = clipOf([
+    { leftKnee: L, rightKnee: R },
+    { leftKnee: R, rightKnee: L },
+    { leftKnee: L, rightKnee: [241, 1300] },
+    { leftKnee: R, rightKnee: L },
+    { rightKnee: L },
+    { leftKnee: L, rightKnee: R },
+  ]);
+  const fixed = steadySides(clip);
+  const x = (i: number, j: Joint) => Math.round(pointAt(fixed, fixed.frames[i], j)?.x ?? -1);
+  assert.deepEqual([0, 1, 3, 5].map((i) => [x(i, 'leftKnee'), x(i, 'rightKnee')]), [[240, 440], [240, 440], [240, 440], [240, 440]]);
+  assert.equal(x(4, 'leftKnee'), -1);
+  // 원래 값은 바꾸지 않는다
+  assert.equal(Math.round(pointAt(clip, clip.frames[1], 'leftKnee')!.x), 440);
 });
 
 test('옆모습이 아니거나 잰 프레임이 적으면 까닭을 남긴다', () => {

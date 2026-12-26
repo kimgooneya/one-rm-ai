@@ -128,6 +128,7 @@ Expo API는 SDK마다 바뀐다. 기억에 의존하지 말고 `node_modules/<�
 - 영상을 읽고 관절과 바벨을 찾는 일은 로컬 Expo 모듈 `modules/pose-video`(Swift, Vision)가 기기 안에서 한다. 계산은 순수 함수인 `src/lib/pose.ts`(각도, 영상 상태)와 `src/lib/balance.ts`(반복, 무게중심, 발 위치)가 한다(테스트는 `tests/pose.test.ts`, `tests/balance.test.ts`).
 - 관절은 이름 없이 순서로만 넘어오므로 `PoseExtractor.swift`의 `joints`와 `pose.ts`의 `JOINTS`는 순서까지 같아야 한다(`tests/pose.test.ts`가 두 파일을 견준다).
 - `src/lib/poseVideo.ios.ts`가 네이티브 모듈을 부르고, 그 밖에서는 `poseVideo.ts`의 빈 함수를 쓴다. 함수를 바꾸면 두 파일을 함께 고친다. 하던 분석은 `AbortSignal`로 멈춘다.
+- 네이티브가 준 관절은 `steadySides`로 좌우가 뒤바뀐 프레임을 바로잡은 뒤에 쓴다(`FormCheckScreen.tsx`).
 - 기록 저장소에는 아무것도 쓰지 않는다. 사진 선택 창이 캐시의 `ImagePicker` 폴더에 만드는 영상 사본은 다른 영상을 고르거나 화면을 나갈 때 지우고, 앱이 꺼져 남은 것은 화면을 열 때 지운다. 다른 기능에서 `expo-image-picker`를 쓰게 되면 이 폴더를 통째로 지우는 `clearPickedVideos`를 고친다.
 - `VideoFrames.swift`, `PoseExtractor.swift`, `BarTracker.swift`는 Expo에 기대지 않아 맥에서 컴파일해 돌려 볼 수 있다. 방법은 `modules/pose-video/tools/analyze.swift` 맨 위에 있다. 시뮬레이터에서는 바벨 추적만 되고 관절 찾기는 Vision이 지원하지 않아 오류가 난다. 관절은 맥이나 실제 아이폰에서 확인한다.
 - Swift나 `app.json`을 고치면 `npx expo prebuild -p ios`와 `pod install`을 다시 하고 빌드한다.

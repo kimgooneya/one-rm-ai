@@ -19,6 +19,7 @@ import {
   frameIndexAt,
   pointAt,
   poseRun,
+  steadySides,
   visibleSide,
 } from '../lib/pose';
 import { analyzePoseVideo, clearPickedVideos, removePickedVideo, trackBar } from '../lib/poseVideo';
@@ -31,7 +32,7 @@ const FPS = 15;
 
 const ISSUE_TEXT: Record<ClipQuality['issues'][number], string> = {
   'few-frames': '관절이 가려지거나 화면 밖으로 나간 장면이 많습니다. 머리부터 발까지 다 나오게 찍어 주세요.',
-  'not-side-view': '옆모습이 아닌 것 같습니다. 몸의 옆면이 보이게 찍어 주세요.',
+  'not-side-view': '옆모습이 아닌 것 같아 무게중심은 어림하지 않았습니다. 각도도 실제와 다를 수 있으니 몸의 옆면이 보이게 찍어 주세요.',
   'many-people': '여러 사람이 잡혔습니다. 골격이 본인에게 그려졌는지 확인해 주세요.',
 };
 
@@ -101,7 +102,7 @@ export function FormCheckScreen(props: { onBack: () => void }) {
       setPicking(false);
       setResult(null);
       setProgress(0);
-      const clip = await analyzePoseVideo(uri, FPS, mine.signal, (done) => !mine.signal.aborted && setProgress(done));
+      const clip = steadySides(await analyzePoseVideo(uri, FPS, mine.signal, (done) => !mine.signal.aborted && setProgress(done)));
       if (mine.signal.aborted) return;
       if (!clip.maxPeople) throw new Error('영상에서 사람을 찾지 못했습니다. 머리부터 발까지 다 나오게 찍어 주세요.');
       const run = poseRun(clip, clipQuality(clip, clipAngles(clip, visibleSide(clip))), Date.now());
@@ -182,9 +183,14 @@ function Result({ uri, clip }: { uri: string; clip: PoseClip }) {
   // null이 아니면 바벨을 짚기를 기다리거나(pick) 따라가는 중(track)이다
   const [barStep, setBarStep] = useState<'pick' | 'track' | null>(null);
   const load: Load | null = bar && bodyWeight && weight ? { bodyWeight, weight } : null;
+  // 옆모습이 아니면 화면의 좌우가 몸의 앞뒤가 아니므로 쏠린 쪽도, 무게중심 선도 보여 주지 않는다
+  const sideView = !quality.issues.includes('not-side-view');
   const reports = useMemo(
-    () => repReports(clip, angles, side, bar, bar && bodyWeight && weight ? { bodyWeight, weight } : null),
-    [clip, angles, side, bar, bodyWeight, weight],
+    () =>
+      repReports(clip, angles, side, bar, bar && bodyWeight && weight ? { bodyWeight, weight } : null).map((r) =>
+        sideView ? r : { ...r, foot: null, lean: null, barDrift: null },
+      ),
+    [clip, angles, side, bar, bodyWeight, weight, sideView],
   );
   // 따라가는 중인 일. 그만두거나 화면을 나가거나 다른 영상을 고르면 끊는다
   const tracking = useRef<AbortController | null>(null);
@@ -318,7 +324,13 @@ function Result({ uri, clip }: { uri: string; clip: PoseClip }) {
 
 /** 반복마다 가장 낮은 지점의 각도와 무게중심이 쏠린 쪽 */
 function Reps({ reports, withBar }: { reports: RepReport[]; withBar: boolean }) {
-  if (!reports.length) return null;
+  if (!reports.length) {
+    return (
+      <Text style={st.issue}>
+        반복을 세지 못했습니다. 서 있는 자세에서 시작해 다시 일어설 때까지, 가장 낮은 지점에서도 발목이 보이게 찍어 주세요.
+      </Text>
+    );
+  }
   return (
     <>
       <SectionTitle right="가장 낮은 지점, 추정" style={{ marginTop: 28 }}>

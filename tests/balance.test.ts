@@ -17,6 +17,12 @@ test('squatReps는 다 앉았다 일어선 것만 센다', () => {
   assert.equal(squatReps(knees(170, null, 80, null, 170)).length, 1);
 });
 
+test('잠깐 굽힌 것으로 잡힌 장면은 반복으로 세지 않는다', () => {
+  const at = (step: number) => knees(170, 100, 110, 170).map((a, i) => ({ ...a, t: i * step }));
+  assert.equal(squatReps(at(0.1)).length, 0);
+  assert.equal(squatReps(at(0.3)).length, 1);
+});
+
 /** 오른쪽을 보고 하는 스쿼트. dir -1이면 좌우를 뒤집고, shift는 가장 낮은 지점에서 상체와 엉덩이를 앞으로 옮긴다 */
 function squat(shift = 0, dir = 1): PoseClip {
   const W = 1000;

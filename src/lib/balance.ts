@@ -22,6 +22,8 @@ export interface Rep {
 /** 무릎을 이만큼 굽혀야 한 번으로 세고, 이만큼 펴야 끝난 것으로 본다. 시험 영상으로 맞춰야 하는 임시 값이다 */
 const BENT = 120;
 const STRAIGHT = 150;
+/** 이보다 짧으면(초) 관절을 잠깐 잘못 잡은 것으로 보고 세지 않는다 */
+const MIN_REP_SEC = 0.5;
 
 /** 무릎 각도로 나눈 반복. 앉은 채 시작한 첫 번째 것과 다시 일어서지 않은 마지막 것은 세지 않는다 */
 export function squatReps(angles: FrameAngles[]): Rep[] {
@@ -31,7 +33,7 @@ export function squatReps(angles: FrameAngles[]): Rep[] {
   angles.forEach((a, i) => {
     if (a.knee == null) return;
     if (a.knee >= STRAIGHT) {
-      if (start != null && bottom >= 0) reps.push({ start, bottom, end: i });
+      if (start != null && bottom >= 0 && a.t - angles[start].t >= MIN_REP_SEC) reps.push({ start, bottom, end: i });
       start = i;
       bottom = -1;
     } else if (start != null && a.knee <= BENT && (bottom < 0 || a.knee < angles[bottom].knee!)) {
