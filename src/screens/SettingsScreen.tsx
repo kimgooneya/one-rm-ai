@@ -8,6 +8,7 @@ import { sessionsToCsv } from '../lib/csv';
 import { fmtDuration, fmtNum } from '../lib/format';
 import { weightStepFor } from '../lib/plan';
 import { PLATE_OPTIONS, defaultBarbell, withPlateToggled, withoutBarWeights } from '../lib/plates';
+import { poseVideoAvailable } from '../lib/poseVideo';
 import { dateKeyOf, fmtDateKey, latestBody } from '../lib/profile';
 import { withDefaultRestTarget } from '../lib/rest';
 import { useBackupExport } from '../lib/useBackupExport';
@@ -21,7 +22,7 @@ const THEMES: [ThemeSetting, string][] = [
   ['system', '기기 설정'],
 ];
 
-export function SettingsScreen(props: { onOpenProfile: () => void }) {
+export function SettingsScreen(props: { onOpenProfile: () => void; onOpenFormCheck: () => void }) {
   const { settings, setSettings, sessions, unreadable, restoreBackup, active, exerciseById, exerciseName } = useStore();
   const exportAll = useBackupExport();
   const [busy, setBusy] = useState(false);
@@ -113,6 +114,12 @@ export function SettingsScreen(props: { onOpenProfile: () => void }) {
         </View>
       </Row>
       </Group>
+
+      {poseVideoAvailable && (
+        <Group title="시험 기능">
+          <Row label="자세 분석" onPress={props.onOpenFormCheck} />
+        </Group>
+      )}
 
       <Group title="백업" right={`기록 ${sessions.length}개`}>
       <Row label="기록 내보내기" disabled={busy} onPress={() => run(exportAll)}>
